@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import AppLogo from '../components/AppLogo.vue';
 import { authService } from '../services/auth.service';
 import { useAuthStore } from '../stores/auth.store';
 import type { Administrador } from '../types/auth';
@@ -56,11 +55,6 @@ async function handleToggleStatus(target: Administrador): Promise<void> {
   togglingId.value = null;
 }
 
-async function handleLogout(): Promise<void> {
-  await authStore.logout();
-  await router.push('/login');
-}
-
 onMounted(async () => {
   if (typeof route.query.created === 'string' && route.query.created.trim()) {
     bannerMessage.value = `Administrador "${route.query.created}" registrado correctamente.`;
@@ -77,51 +71,7 @@ onMounted(async () => {
 
 <template>
   <div class="dashboard-page amandita-backdrop">
-    <header class="dashboard-topbar">
-      <div class="dashboard-topbar__brand">
-        <AppLogo :compact="true" :show-motto="false" />
-        <div class="dashboard-topbar__titles">
-          <span class="dashboard-topbar__eyebrow">Comedor Comunitario</span>
-          <h1 class="dashboard-topbar__title">Panel de Administración</h1>
-        </div>
-      </div>
-
-      <div class="dashboard-topbar__actions">
-        <div class="dashboard-admin-pill" data-testid="admin-session-info">
-          <span class="dashboard-admin-pill__name">{{ authStore.adminDisplayName }}</span>
-          <span v-if="authStore.adminCargo" class="dashboard-admin-pill__cargo">
-            {{ authStore.adminCargo }}
-          </span>
-        </div>
-
-        <RouterLink to="/administradores/nuevo" class="btn-amandita-primary">
-          + Registrar Administrador
-        </RouterLink>
-
-        <button
-          type="button"
-          class="btn-amandita-secondary"
-          :disabled="authStore.loading"
-          data-testid="logout-button"
-          @click="handleLogout"
-        >
-          {{ authStore.loading ? 'Saliendo...' : 'Cerrar Sesión' }}
-        </button>
-      </div>
-    </header>
-
-    <div class="amandita-wave-divider dashboard-divider" aria-hidden="true"></div>
-
     <main class="dashboard-content">
-      <section class="dashboard-welcome amandita-card">
-        <h2 class="dashboard-welcome__heading">
-          Bienvenido, {{ authStore.adminDisplayName }}
-        </h2>
-        <div class="dashboard-badge">
-          Cargo: {{ authStore.adminCargo || 'Administrador' }}
-        </div>
-      </section>
-
       <div v-if="bannerMessage" class="amandita-alert-success" role="status">
         {{ bannerMessage }}
       </div>
@@ -129,19 +79,24 @@ onMounted(async () => {
       <section class="dashboard-section amandita-card">
         <div class="dashboard-section__header">
           <div>
-            <h2 class="dashboard-section__title">Administradores del Sistema</h2>
+            <h1 class="dashboard-section__title">Administradores del Sistema</h1>
             <p class="dashboard-section__subtitle">
               El campo de cargo es informativo y no modifica los permisos del sistema.
             </p>
           </div>
-          <button
-            type="button"
-            class="btn-amandita-secondary"
-            :disabled="loadingAdmins"
-            @click="loadAdministradores"
-          >
-            {{ loadingAdmins ? 'Actualizando...' : 'Actualizar lista' }}
-          </button>
+          <div class="dashboard-section__header-actions">
+            <RouterLink to="/administradores/nuevo" class="btn-amandita-primary">
+              + Registrar Administrador
+            </RouterLink>
+            <button
+              type="button"
+              class="btn-amandita-secondary"
+              :disabled="loadingAdmins"
+              @click="loadAdministradores"
+            >
+              {{ loadingAdmins ? 'Actualizando...' : 'Actualizar lista' }}
+            </button>
+          </div>
         </div>
 
         <div v-if="adminsError" class="amandita-alert-error" role="alert">
@@ -236,110 +191,17 @@ onMounted(async () => {
 
 <style scoped>
 .dashboard-page {
+  padding-top: 1.5rem;
   padding-bottom: 3rem;
 }
 
-.dashboard-topbar {
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 1.15rem 1.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.dashboard-topbar__brand {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.dashboard-topbar__titles {
-  display: flex;
-  flex-direction: column;
-}
-
-.dashboard-topbar__eyebrow {
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
-  color: var(--text-muted);
-}
-
-.dashboard-topbar__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  color: var(--text-primary);
-}
-
-.dashboard-topbar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.dashboard-admin-pill {
-  display: flex;
-  flex-direction: column;
-  padding: 0.4rem 0.9rem;
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-}
-
-.dashboard-admin-pill__name {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.dashboard-admin-pill__cargo {
-  font-size: 0.76rem;
-  color: var(--text-secondary);
-}
-
-.dashboard-divider {
-  max-width: 1140px;
-  margin: 0 auto 1.5rem;
-}
-
 .dashboard-content {
-  max-width: 1140px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 0 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-}
-
-.dashboard-welcome {
-  padding: 1.5rem 1.75rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.dashboard-welcome__heading {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.45rem;
-}
-
-.dashboard-badge {
-  padding: 0.45rem 0.95rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--text-on-sage);
-  background-color: var(--color-sage-soft);
-  border: 1px solid var(--color-sage-deep);
-  border-radius: var(--radius-pill);
 }
 
 .dashboard-section {
@@ -355,10 +217,16 @@ onMounted(async () => {
   margin-bottom: 1.25rem;
 }
 
+.dashboard-section__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
 .dashboard-section__title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.35rem;
 }
 
 .dashboard-section__subtitle {

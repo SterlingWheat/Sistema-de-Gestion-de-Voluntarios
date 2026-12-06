@@ -28,7 +28,7 @@ async function handleSubmit(): Promise<void> {
     const redirectTarget =
       typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
         ? route.query.redirect
-        : '/dashboard';
+        : '/inicio';
     await router.push(redirectTarget);
   }
 }

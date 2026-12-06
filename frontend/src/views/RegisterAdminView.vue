@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import AppLogo from '../components/AppLogo.vue';
 import { useAuthStore } from '../stores/auth.store';
 import type { RegisterAdminPayload } from '../types/auth';
 
@@ -66,44 +65,25 @@ async function handleSubmit(): Promise<void> {
     });
   }
 }
-
-async function handleLogout(): Promise<void> {
-  await authStore.logout();
-  await router.push('/login');
-}
 </script>
 
 <template>
   <div class="register-page amandita-backdrop">
-    <header class="register-topbar">
-      <div class="register-topbar__left">
-        <AppLogo :compact="true" :show-motto="false" />
-        <h1 class="register-topbar__title">Registro de Administrador</h1>
-      </div>
-
-      <div class="register-topbar__actions">
-        <RouterLink to="/dashboard" class="btn-amandita-secondary">
-          Volver al Panel
-        </RouterLink>
-        <button
-          type="button"
-          class="btn-amandita-secondary"
-          :disabled="authStore.loading"
-          @click="handleLogout"
-        >
-          Cerrar Sesión
-        </button>
-      </div>
-    </header>
-
     <main class="register-main">
       <section class="register-card amandita-card">
         <header class="register-card__header">
-          <h2 class="register-card__heading">Nueva Cuenta Administrativa</h2>
-          <p class="register-card__subtitle">
-            Acción protegida: solo un administrador autenticado puede registrar nuevas cuentas.
-            El cargo es informativo y no otorga permisos adicionales.
-          </p>
+          <div class="register-card__heading-row">
+            <div>
+              <h1 class="register-card__heading">Registro de Administrador</h1>
+              <p class="register-card__subtitle">
+                Acción protegida: solo un administrador autenticado puede registrar nuevas cuentas.
+                El cargo es informativo y no otorga permisos adicionales.
+              </p>
+            </div>
+            <RouterLink to="/dashboard" class="btn-amandita-secondary">
+              ← Volver al Panel
+            </RouterLink>
+          </div>
         </header>
 
         <div class="amandita-wave-divider register-card__divider" aria-hidden="true"></div>
@@ -284,46 +264,26 @@ async function handleLogout(): Promise<void> {
 
 <style scoped>
 .register-page {
+  padding-top: 1.5rem;
   padding-bottom: 3rem;
 }
 
-.register-topbar {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 1.15rem 1.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.register-topbar__left {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.register-topbar__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-}
-
-.register-topbar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
 .register-main {
-  max-width: 680px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 0 1.5rem;
 }
 
 .register-card {
   padding: 2rem;
+}
+
+.register-card__heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 .register-card__heading {

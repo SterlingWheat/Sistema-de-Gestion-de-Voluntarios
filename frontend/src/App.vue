@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
-import { RouterView, useRouter } from 'vue-router';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { RouterView, useRoute, useRouter } from 'vue-router';
+import AppNavbar from './components/AppNavbar.vue';
 import { AUTH_UNAUTHORIZED_EVENT } from './services/api';
 import { useAuthStore } from './stores/auth.store';
 
+const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+
+const showNavbar = computed<boolean>(() => {
+  return authStore.isAuthenticated && route.name !== 'login';
+});
 
 function handleUnauthorized(): void {
   authStore.forceLogout();
@@ -30,5 +36,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <RouterView />
+  <div class="app-shell">
+    <AppNavbar v-if="showNavbar" />
+    <RouterView />
+  </div>
 </template>

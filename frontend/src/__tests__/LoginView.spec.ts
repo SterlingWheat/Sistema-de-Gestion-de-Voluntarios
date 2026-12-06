@@ -11,6 +11,11 @@ function createTestRouter() {
     routes: [
       { path: '/login', name: 'login', component: LoginView },
       {
+        path: '/inicio',
+        name: 'home',
+        component: { template: '<div>Home</div>' },
+      },
+      {
         path: '/dashboard',
         name: 'dashboard',
         component: { template: '<div>Dashboard</div>' },
@@ -47,7 +52,7 @@ describe('LoginView.vue', () => {
     expect((submitButton.element as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('inicia sesión correctamente y redirige a /dashboard', async () => {
+  it('inicia sesión correctamente y redirige a /inicio', async () => {
     const router = createTestRouter();
     await router.push('/login');
     await router.isReady();
@@ -82,7 +87,7 @@ describe('LoginView.vue', () => {
       usuario: 'admin',
       password: 'Admin1234!',
     });
-    expect(router.currentRoute.value.path).toBe('/dashboard');
+    expect(router.currentRoute.value.path).toBe('/inicio');
   });
 
   it('muestra el mensaje de error cuando las credenciales son rechazadas', async () => {

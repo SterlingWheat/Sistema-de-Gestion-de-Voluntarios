@@ -3,6 +3,7 @@ import express from 'express';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import { authRouter } from './routes/auth.routes';
+import { voluntarioRouter } from './routes/voluntario.routes';
 
 const app = express();
 
@@ -27,6 +28,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/voluntarios', voluntarioRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

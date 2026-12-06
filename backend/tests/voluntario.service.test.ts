@@ -1,0 +1,270 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { pool, query } from '../src/config/db';
+import { HttpError } from '../src/middlewares/error.middleware';
+import { VoluntarioService } from '../src/services/voluntario.service';
+
+vi.mock('../src/config/env', () => ({
+  env: {
+    NODE_ENV: 'test',
+    PORT: 3000,
+    CORS_ORIGIN: 'http://localhost:5173',
+    DATABASE_URL: 'postgresql://test:test@localhost:5432/test?sslmode=require',
+    JWT_SECRET: 'clave_secreta_de_prueba_muy_larga_y_segura_123456',
+    JWT_EXPIRES_IN: '8h',
+  },
+}));
+
+vi.mock('../src/config/db', () => ({
+  pool: {
+    end: vi.fn(),
+    connect: vi.fn(),
+  },
+  query: vi.fn(),
+}));
+
+describe('VoluntarioService', () => {
+  let voluntarioService: VoluntarioService;
+
+  const validCreateInput = {
+    nombreCompleto: 'Sofía Alejandra Mendoza Paz',
+    carnetIdentidad: '7418529 LP',
+    celular: '72011445',
+    institucion: 'Universidad Mayor de San Andrés',
+    carrera: 'Enfermería',
+    tipoVinculacion: 'Voluntario' as const,
+    fechaIngreso: '2026-04-01',
+    fechaConclusion: null,
+    entregoCertificadoNacimiento: false,
+    firmoCodigoConducta: true,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    voluntarioService = new VoluntarioService();
+  });
+
+  describe('createVoluntario', () => {
+    it('inserta el voluntario y su periodo inicial en una transacción y retorna el detalle', async () => {
+      const mockClient = {
+        query: vi
+          .fn()
+          .mockResolvedValueOnce({ rows: [] }) // BEGIN
+          .mockResolvedValueOnce({
+            rows: [
+              {
+                id: 7,
+                nombreCompleto: validCreateInput.nombreCompleto,
+                carnetIdentidad: validCreateInput.carnetIdentidad,
+                celular: validCreateInput.celular,
+                institucion: validCreateInput.institucion,
+                carrera: validCreateInput.carrera,
+                tipoVinculacion: 'Voluntario',
+                entregoCertificadoNacimiento: false,
+                firmoCodigoConducta: true,
+              },
+            ],
+          }) // INSERT voluntario
+          .mockResolvedValueOnce({
+            rows: [
+              {
+                id: 3,
+                voluntarioId: 7,
+                fechaIngreso: '2026-04-01',
+                fechaConclusion: null,
+                estado: 'Activo',
+              },
+            ],
+          }) // INSERT periodo_voluntariado
+          .mockResolvedValueOnce({ rows: [] }), // COMMIT
+        release: vi.fn(),
+      };
+
+      vi.mocked(pool.connect).mockResolvedValueOnce(mockClient as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [] } as any);
+
+      const created = await voluntarioService.createVoluntario(validCreateInput);
+
+      expect(mockClient.query).toHaveBeenNthCalledWith(1, 'BEGIN');
+      expect(mockClient.query).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('INSERT INTO voluntario'),
+        [
+          validCreateInput.nombreCompleto,
+          validCreateInput.carnetIdentidad,
+          validCreateInput.celular,
+          validCreateInput.institucion,
+          validCreateInput.carrera,
+          'Voluntario',
+          false,
+          true,
+        ]
+      );
+      expect(mockClient.query).toHaveBeenNthCalledWith(
+        3,
+        expect.stringContaining('INSERT INTO periodo_voluntariado'),
+        [7, '2026-04-01', null, 'Activo']
+      );
+      expect(mockClient.query).toHaveBeenNthCalledWith(4, 'COMMIT');
+      expect(mockClient.release).toHaveBeenCalledTimes(1);
+
+      expect(created).toEqual({
+        id: 7,
+        nombreCompleto: validCreateInput.nombreCompleto,
+        carnetIdentidad: validCreateInput.carnetIdentidad,
+        celular: validCreateInput.celular,
+        institucion: validCreateInput.institucion,
+        carrera: validCreateInput.carrera,
+        tipoVinculacion: 'Voluntario',
+        entregoCertificadoNacimiento: false,
+        firmoCodigoConducta: true,
+        periodoId: 3,
+        fechaIngreso: '2026-04-01',
+        fechaConclusion: null,
+        estadoPeriodo: 'Activo',
+        periodos: [
+          {
+            id: 3,
+            voluntarioId: 7,
+            fechaIngreso: '2026-04-01',
+            fechaConclusion: null,
+            estado: 'Activo',
+          },
+        ],
+      });
+    });
+
+    it('lanza HttpError 409 si el carnet de identidad ya existe', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [{ id: 1 }] } as any);
+
+      await expect(voluntarioService.createVoluntario(validCreateInput)).rejects.toMatchObject({
+        statusCode: 409,
+        message: 'El carnet de identidad ya está registrado',
+      });
+      expect(pool.connect).not.toHaveBeenCalled();
+    });
+
+    it('ejecuta ROLLBACK y lanza HttpError 409 si PostgreSQL reporta violación única (23505)', async () => {
+      const mockClient = {
+        query: vi
+          .fn()
+          .mockResolvedValueOnce({ rows: [] }) // BEGIN
+          .mockRejectedValueOnce({ code: '23505' }) // falla en INSERT
+          .mockResolvedValueOnce({ rows: [] }), // ROLLBACK
+        release: vi.fn(),
+      };
+
+      vi.mocked(pool.connect).mockResolvedValueOnce(mockClient as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [] } as any);
+
+      await expect(voluntarioService.createVoluntario(validCreateInput)).rejects.toMatchObject({
+        statusCode: 409,
+        message: 'El carnet de identidad ya está registrado',
+      });
+
+      expect(mockClient.query).toHaveBeenCalledWith('ROLLBACK');
+      expect(mockClient.release).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('listVoluntarios', () => {
+    it('construye los filtros dinámicos de búsqueda, tipo de vinculación y estado', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [] } as any);
+
+      const result = await voluntarioService.listVoluntarios({
+        q: '7418529',
+        tipoVinculacion: 'Voluntario',
+        estado: 'Activo',
+      });
+
+      expect(result).toEqual([]);
+      expect(query).toHaveBeenCalledWith(
+        expect.stringContaining('ILIKE $1'),
+        ['%7418529%', 'Voluntario', 'Activo']
+      );
+    });
+  });
+
+  describe('getVoluntarioById y updateVoluntario', () => {
+    it('lanza HttpError 404 cuando el voluntario no existe', async () => {
+      vi.mocked(query).mockResolvedValue({ rows: [] } as any);
+
+      await expect(voluntarioService.getVoluntarioById(999)).rejects.toBeInstanceOf(HttpError);
+      await expect(voluntarioService.getVoluntarioById(999)).rejects.toMatchObject({
+        statusCode: 404,
+        message: 'Voluntario no encontrado',
+      });
+    });
+
+    it('lanza HttpError 409 si al editar se intenta asignar un CI usado por otro voluntario', async () => {
+      vi.mocked(query)
+        .mockResolvedValueOnce({
+          rows: [{ id: 2, entregoCertificadoNacimiento: false, firmoCodigoConducta: false }],
+        } as any)
+        .mockResolvedValueOnce({ rows: [{ id: 5 }] } as any);
+
+      await expect(
+        voluntarioService.updateVoluntario(2, {
+          nombreCompleto: 'Diego Quispe',
+          carnetIdentidad: '1111111 LP',
+          celular: '70000001',
+          institucion: 'EMI',
+          carrera: 'Ingeniería de Sistemas',
+          tipoVinculacion: 'Pasante',
+        })
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        message: 'El carnet de identidad ya está registrado por otro voluntario',
+      });
+    });
+
+    it('actualiza los datos personales y retorna el voluntario actualizado', async () => {
+      const updatedSummary = {
+        id: 2,
+        nombreCompleto: 'Diego Quispe Editado',
+        carnetIdentidad: '2222222 LP',
+        celular: '70000002',
+        institucion: 'EMI',
+        carrera: 'Ingeniería de Sistemas',
+        tipoVinculacion: 'Pasante',
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+        periodoId: 8,
+        fechaIngreso: '2026-03-10',
+        fechaConclusion: null,
+        estadoPeriodo: 'Activo',
+      };
+
+      const periodos = [
+        {
+          id: 8,
+          voluntarioId: 2,
+          fechaIngreso: '2026-03-10',
+          fechaConclusion: null,
+          estado: 'Activo',
+        },
+      ];
+
+      vi.mocked(query)
+        .mockResolvedValueOnce({
+          rows: [{ id: 2, entregoCertificadoNacimiento: true, firmoCodigoConducta: true }],
+        } as any) // existe voluntario
+        .mockResolvedValueOnce({ rows: [] } as any) // sin duplicados
+        .mockResolvedValueOnce({ rows: [] } as any) // UPDATE voluntario
+        .mockResolvedValueOnce({ rows: [updatedSummary] } as any) // getById summary
+        .mockResolvedValueOnce({ rows: periodos } as any); // getById periodos
+
+      const updated = await voluntarioService.updateVoluntario(2, {
+        nombreCompleto: 'Diego Quispe Editado',
+        carnetIdentidad: '2222222 LP',
+        celular: '70000002',
+        institucion: 'EMI',
+        carrera: 'Ingeniería de Sistemas',
+        tipoVinculacion: 'Pasante',
+      });
+
+      expect(updated.nombreCompleto).toBe('Diego Quispe Editado');
+      expect(updated.celular).toBe('70000002');
+      expect(updated.periodos).toEqual(periodos);
+    });
+  });
+});

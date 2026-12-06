@@ -14,7 +14,7 @@ const routes: RouteRecordRaw[] = [
     path: '/',
     redirect: () => {
       const authStore = useAuthStore();
-      return authStore.isAuthenticated ? '/dashboard' : '/login';
+      return authStore.isAuthenticated ? '/inicio' : '/login';
     },
   },
   {
@@ -27,12 +27,21 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/inicio',
+    name: 'home',
+    component: () => import('../views/HomeView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Inicio - Casa Amandita',
+    },
+  },
+  {
     path: '/dashboard',
     name: 'dashboard',
     component: () => import('../views/DashboardView.vue'),
     meta: {
       requiresAuth: true,
-      title: 'Panel Administrativo - Casa Amandita',
+      title: 'Administradores - Casa Amandita',
     },
   },
   {
@@ -51,6 +60,42 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       title: 'Editar Administrador - Casa Amandita',
+    },
+  },
+  {
+    path: '/voluntarios',
+    name: 'voluntarios',
+    component: () => import('../views/VoluntarioListView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Gestión de Voluntarios - Casa Amandita',
+    },
+  },
+  {
+    path: '/voluntarios/nuevo',
+    name: 'voluntario-create',
+    component: () => import('../views/VoluntarioCreateView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Registrar Voluntario - Casa Amandita',
+    },
+  },
+  {
+    path: '/voluntarios/:id',
+    name: 'voluntario-detail',
+    component: () => import('../views/VoluntarioDetailView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Detalle de Voluntario - Casa Amandita',
+    },
+  },
+  {
+    path: '/voluntarios/:id/editar',
+    name: 'voluntario-edit',
+    component: () => import('../views/VoluntarioEditView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Editar Voluntario - Casa Amandita',
     },
   },
   {
@@ -75,7 +120,7 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.guestOnly && authStore.isAuthenticated) {
-    return { name: 'dashboard' };
+    return { name: 'home' };
   }
 
   return true;

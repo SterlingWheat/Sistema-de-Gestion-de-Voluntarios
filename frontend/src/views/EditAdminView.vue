@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import AppLogo from '../components/AppLogo.vue';
 import { authService } from '../services/auth.service';
 import { useAuthStore } from '../stores/auth.store';
 import type { UpdateAdminPayload } from '../types/auth';
@@ -120,11 +119,6 @@ async function handleSubmit(): Promise<void> {
   }
 }
 
-async function handleLogout(): Promise<void> {
-  await authStore.logout();
-  await router.push('/login');
-}
-
 onMounted(() => {
   void loadAdminData();
 });
@@ -132,43 +126,30 @@ onMounted(() => {
 
 <template>
   <div class="edit-page amandita-backdrop">
-    <header class="edit-topbar">
-      <div class="edit-topbar__left">
-        <AppLogo :compact="true" :show-motto="false" />
-        <h1 class="edit-topbar__title">Editar Administrador</h1>
-      </div>
-
-      <div class="edit-topbar__actions">
-        <RouterLink to="/dashboard" class="btn-amandita-secondary">
-          Volver al Panel
-        </RouterLink>
-        <button
-          type="button"
-          class="btn-amandita-secondary"
-          :disabled="authStore.loading"
-          @click="handleLogout"
-        >
-          Cerrar Sesión
-        </button>
-      </div>
-    </header>
-
     <main class="edit-main">
       <section class="edit-card amandita-card">
         <header class="edit-card__header">
           <div class="edit-card__heading-row">
-            <h2 class="edit-card__heading">Actualizar Datos del Administrador</h2>
-            <span
-              v-if="!loadingInitial && !loadError"
-              class="edit-status-badge"
-              :class="adminActivo ? 'edit-status-badge--active' : 'edit-status-badge--inactive'"
-            >
-              {{ adminActivo ? 'Activo' : 'Inactivo' }}
-            </span>
+            <div>
+              <h1 class="edit-card__heading">Editar Administrador</h1>
+              <p class="edit-card__subtitle">
+                Modifica los datos personales, usuario o cargo informativo. El cargo no altera
+                permisos.
+              </p>
+            </div>
+            <div class="edit-card__header-actions">
+              <span
+                v-if="!loadingInitial && !loadError"
+                class="edit-status-badge"
+                :class="adminActivo ? 'edit-status-badge--active' : 'edit-status-badge--inactive'"
+              >
+                {{ adminActivo ? 'Activo' : 'Inactivo' }}
+              </span>
+              <RouterLink to="/dashboard" class="btn-amandita-secondary">
+                ← Volver al Panel
+              </RouterLink>
+            </div>
           </div>
-          <p class="edit-card__subtitle">
-            Modifica los datos personales, usuario o cargo informativo. El cargo no altera permisos.
-          </p>
         </header>
 
         <div class="amandita-wave-divider edit-card__divider" aria-hidden="true"></div>
@@ -264,7 +245,7 @@ onMounted(() => {
             </div>
 
             <div class="edit-form__password-section edit-form__field--full">
-              <h3 class="edit-form__password-title">Cambiar contraseña (opcional)</h3>
+              <h2 class="edit-form__password-title">Cambiar contraseña (opcional)</h2>
               <p class="edit-form__password-hint">
                 Deja ambos campos en blanco si deseas conservar la contraseña actual.
               </p>
@@ -365,40 +346,12 @@ onMounted(() => {
 
 <style scoped>
 .edit-page {
+  padding-top: 1.5rem;
   padding-bottom: 3rem;
 }
 
-.edit-topbar {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 1.15rem 1.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.edit-topbar__left {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.edit-topbar__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-}
-
-.edit-topbar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
 .edit-main {
-  max-width: 680px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 0 1.5rem;
 }
@@ -410,9 +363,15 @@ onMounted(() => {
 .edit-card__heading-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.edit-card__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
 }
 
 .edit-card__heading {
