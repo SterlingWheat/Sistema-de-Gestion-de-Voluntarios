@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
+import VoluntarioDocumentacionCard from '../components/VoluntarioDocumentacionCard.vue';
 import { useVoluntarioStore } from '../stores/voluntario.store';
-import type { EstadoPeriodo, VoluntarioDetalle } from '../types/voluntario';
+import type {
+  EstadoPeriodo,
+  UpdateVoluntarioDocumentacionPayload,
+  VoluntarioDetalle,
+} from '../types/voluntario';
 
 const route = useRoute();
 const voluntarioStore = useVoluntarioStore();
@@ -11,6 +16,10 @@ const voluntarioId = computed<number>(() => Number(route.params.id));
 const voluntario = ref<VoluntarioDetalle | null>(null);
 const loadingDetail = ref<boolean>(true);
 const loadError = ref<string | null>(null);
+
+const savingDoc = ref<boolean>(false);
+const docErrorMessage = ref<string | null>(null);
+const docSuccessMessage = ref<string | null>(null);
 
 function getEstadoBadgeClass(estado: EstadoPeriodo | null): string {
   if (estado === 'Activo') return 'status-pill--active';
@@ -38,6 +47,28 @@ async function loadDetail(): Promise<void> {
   }
 
   loadingDetail.value = false;
+}
+
+async function handleSaveDocumentacion(
+  payload: UpdateVoluntarioDocumentacionPayload
+): Promise<void> {
+  if (!voluntario.value || savingDoc.value) return;
+
+  savingDoc.value = true;
+  docErrorMessage.value = null;
+  docSuccessMessage.value = null;
+
+  const updated = await voluntarioStore.updateDocumentacion(voluntario.value.id, payload);
+
+  if (updated) {
+    voluntario.value = updated;
+    docSuccessMessage.value = 'Documentación del voluntario actualizada correctamente.';
+  } else {
+    docErrorMessage.value =
+      voluntarioStore.errorMessage ?? 'No se pudo actualizar la documentación del voluntario.';
+  }
+
+  savingDoc.value = false;
 }
 
 onMounted(() => {
@@ -127,7 +158,7 @@ onMounted(() => {
             </div>
 
             <div class="detail-item">
-              <dt class="detail-item__label">Certificado de nacimiento</dt>
+              <dt class="detail-item__label">Copia de carnet de identidad</dt>
               <dd class="detail-item__value">
                 {{ voluntario.entregoCertificadoNacimiento ? 'Entregado' : 'Pendiente' }}
               </dd>
@@ -141,6 +172,15 @@ onMounted(() => {
             </div>
           </dl>
         </section>
+
+        <VoluntarioDocumentacionCard
+          :copia-carnet-entregada="voluntario.entregoCertificadoNacimiento"
+          :codigo-conducta-firmado="voluntario.firmoCodigoConducta"
+          :saving="savingDoc"
+          :error-message="docErrorMessage"
+          :success-message="docSuccessMessage"
+          @save="handleSaveDocumentacion"
+        />
 
         <section class="amandita-card detail-card">
           <h2 class="detail-periodos__title">Historial de Periodos de Voluntariado</h2>

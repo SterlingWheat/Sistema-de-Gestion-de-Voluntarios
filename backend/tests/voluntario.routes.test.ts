@@ -3,6 +3,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app';
 import { pool, query } from '../src/config/db';
+import { voluntarioService } from '../src/services/voluntario.service';
 
 const TEST_JWT_SECRET = 'clave_secreta_de_prueba_muy_larga_y_segura_123456';
 
@@ -75,6 +76,14 @@ describe('Rutas de Voluntarios (/api/voluntarios)', () => {
 
     it('responde 401 en PUT /api/voluntarios/:id sin token JWT', async () => {
       const res = await request(app).put('/api/voluntarios/1').send(validVoluntarioPayload);
+      expect(res.status).toBe(401);
+    });
+
+    it('responde 401 en PATCH /api/voluntarios/:id/documentacion sin token JWT', async () => {
+      const res = await request(app).patch('/api/voluntarios/1/documentacion').send({
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+      });
       expect(res.status).toBe(401);
     });
   });
@@ -210,7 +219,7 @@ describe('Rutas de Voluntarios (/api/voluntarios)', () => {
     });
   });
 
-  describe('GET /api/voluntarios/:id y PUT /api/voluntarios/:id', () => {
+  describe('GET /api/voluntarios/:id, PUT /api/voluntarios/:id y PATCH /api/voluntarios/:id/documentacion', () => {
     it('responde 400 si el parámetro :id no es un entero positivo', async () => {
       vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
 
@@ -318,6 +327,54 @@ describe('Rutas de Voluntarios (/api/voluntarios)', () => {
       expect(res.body.message).toBe('Información del voluntario actualizada correctamente');
       expect(res.body.voluntario.nombreCompleto).toBe('Carla Quispe Flores Actualizada');
       expect(res.body.voluntario.tipoVinculacion).toBe('Pasante');
+    });
+
+    it('actualiza la documentación del voluntario en PATCH /api/voluntarios/:id/documentacion (200)', async () => {
+      const updatedDetail = {
+        id: 2,
+        nombreCompleto: 'Carla Quispe Flores',
+        carnetIdentidad: '9012345 CB',
+        celular: '78901234',
+        institucion: 'UPB',
+        carrera: 'Nutrición y Dietética',
+        tipoVinculacion: 'Voluntario' as const,
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+        periodoId: 4,
+        fechaIngreso: '2026-01-15',
+        fechaConclusion: null,
+        estadoPeriodo: 'Activo' as const,
+        periodos: [
+          {
+            id: 4,
+            voluntarioId: 2,
+            fechaIngreso: '2026-01-15',
+            fechaConclusion: null,
+            estado: 'Activo' as const,
+          },
+        ],
+      };
+
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      const docSpy = vi
+        .spyOn(voluntarioService, 'updateDocumentacion')
+        .mockResolvedValueOnce(updatedDetail);
+
+      const res = await request(app)
+        .patch('/api/voluntarios/2/documentacion')
+        .set('Authorization', `Bearer ${validToken}`)
+        .send({
+          entregoCertificadoNacimiento: true,
+          firmoCodigoConducta: true,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe('Documentación del voluntario actualizada correctamente');
+      expect(docSpy).toHaveBeenCalledWith(2, {
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+      });
+      expect(res.body.voluntario).toEqual(updatedDetail);
     });
   });
 });

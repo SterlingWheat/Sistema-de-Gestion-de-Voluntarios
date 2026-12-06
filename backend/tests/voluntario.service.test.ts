@@ -184,7 +184,7 @@ describe('VoluntarioService', () => {
     });
   });
 
-  describe('getVoluntarioById y updateVoluntario', () => {
+  describe('getVoluntarioById, updateVoluntario y updateDocumentacion', () => {
     it('lanza HttpError 404 cuando el voluntario no existe', async () => {
       vi.mocked(query).mockResolvedValue({ rows: [] } as any);
 
@@ -265,6 +265,66 @@ describe('VoluntarioService', () => {
       expect(updated.nombreCompleto).toBe('Diego Quispe Editado');
       expect(updated.celular).toBe('70000002');
       expect(updated.periodos).toEqual(periodos);
+    });
+
+    it('actualiza el cumplimiento documental y retorna el detalle del voluntario', async () => {
+      const detailSummary = {
+        id: 2,
+        nombreCompleto: 'Diego Quispe',
+        carnetIdentidad: '2222222 LP',
+        celular: '70000002',
+        institucion: 'EMI',
+        carrera: 'Ingeniería de Sistemas',
+        tipoVinculacion: 'Pasante',
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+        periodoId: 8,
+        fechaIngreso: '2026-03-10',
+        fechaConclusion: null,
+        estadoPeriodo: 'Activo',
+      };
+
+      const periodos = [
+        {
+          id: 8,
+          voluntarioId: 2,
+          fechaIngreso: '2026-03-10',
+          fechaConclusion: null,
+          estado: 'Activo',
+        },
+      ];
+
+      vi.mocked(query)
+        .mockResolvedValueOnce({ rows: [{ id: 2 }] } as any) // UPDATE voluntario
+        .mockResolvedValueOnce({ rows: [detailSummary] } as any) // getById summary
+        .mockResolvedValueOnce({ rows: periodos } as any); // getById periodos
+
+      const updatedDoc = await voluntarioService.updateDocumentacion(2, {
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+      });
+
+      expect(query).toHaveBeenNthCalledWith(
+        1,
+        expect.stringContaining('entrego_certificado_nacimiento = $1'),
+        [true, true, 2]
+      );
+      expect(updatedDoc.entregoCertificadoNacimiento).toBe(true);
+      expect(updatedDoc.firmoCodigoConducta).toBe(true);
+    });
+
+    it('lanza HttpError 404 en updateDocumentacion si el voluntario no existe', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [] } as any);
+
+      await expect(
+        voluntarioService.updateDocumentacion(999, {
+          entregoCertificadoNacimiento: true,
+          firmoCodigoConducta: false,
+        })
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        message: 'Voluntario no encontrado',
+      });
     });
   });
 });

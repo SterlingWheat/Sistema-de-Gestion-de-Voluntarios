@@ -54,6 +54,11 @@ export interface UpdateVoluntarioPayload {
   firmoCodigoConducta?: boolean;
 }
 
+export interface UpdateVoluntarioDocumentacionPayload {
+  entregoCertificadoNacimiento: boolean;
+  firmoCodigoConducta: boolean;
+}
+
 export interface ListVoluntariosParams {
   q?: string;
   tipoVinculacion?: TipoVinculacion | '';
@@ -74,6 +79,11 @@ export interface CreateVoluntarioResponse {
 }
 
 export interface UpdateVoluntarioResponse {
+  message: string;
+  voluntario: VoluntarioDetalle;
+}
+
+export interface UpdateVoluntarioDocumentacionResponse {
   message: string;
   voluntario: VoluntarioDetalle;
 }

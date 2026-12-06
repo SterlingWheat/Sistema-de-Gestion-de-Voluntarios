@@ -17,8 +17,6 @@ const form = reactive<{
   institucion: string;
   carrera: string;
   tipoVinculacion: TipoVinculacion;
-  entregoCertificadoNacimiento: boolean;
-  firmoCodigoConducta: boolean;
 }>({
   nombreCompleto: '',
   carnetIdentidad: '',
@@ -26,8 +24,6 @@ const form = reactive<{
   institucion: '',
   carrera: '',
   tipoVinculacion: 'Voluntario',
-  entregoCertificadoNacimiento: false,
-  firmoCodigoConducta: false,
 });
 
 const estadoPeriodoActual = ref<EstadoPeriodo | null>(null);
@@ -83,8 +79,6 @@ async function loadVoluntarioData(): Promise<void> {
   form.institucion = detail.institucion;
   form.carrera = detail.carrera;
   form.tipoVinculacion = detail.tipoVinculacion;
-  form.entregoCertificadoNacimiento = detail.entregoCertificadoNacimiento;
-  form.firmoCodigoConducta = detail.firmoCodigoConducta;
   estadoPeriodoActual.value = detail.estadoPeriodo;
   fechaIngresoActual.value = detail.fechaIngreso;
   loadingInitial.value = false;
@@ -100,8 +94,6 @@ async function handleSubmit(): Promise<void> {
     institucion: form.institucion.trim(),
     carrera: form.carrera.trim(),
     tipoVinculacion: form.tipoVinculacion,
-    entregoCertificadoNacimiento: form.entregoCertificadoNacimiento,
-    firmoCodigoConducta: form.firmoCodigoConducta,
   };
 
   const updated = await voluntarioStore.updateVoluntario(voluntarioId.value, payload);
@@ -266,26 +258,6 @@ onMounted(() => {
                 {{ getBackendFieldError('tipoVinculacion') }}
               </small>
             </div>
-
-            <div class="edit-form__checks edit-form__field--full">
-              <label class="edit-form__checkbox-label">
-                <input
-                  v-model="form.entregoCertificadoNacimiento"
-                  type="checkbox"
-                  :disabled="voluntarioStore.loading"
-                />
-                <span>Entregó certificado de nacimiento</span>
-              </label>
-
-              <label class="edit-form__checkbox-label">
-                <input
-                  v-model="form.firmoCodigoConducta"
-                  type="checkbox"
-                  :disabled="voluntarioStore.loading"
-                />
-                <span>Firmó código de conducta</span>
-              </label>
-            </div>
           </div>
 
           <div class="edit-form__actions">
@@ -388,22 +360,6 @@ onMounted(() => {
 
 .edit-form__field--full {
   grid-column: 1 / -1;
-}
-
-.edit-form__checks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem;
-  padding-top: 0.25rem;
-}
-
-.edit-form__checkbox-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.9rem;
-  color: var(--text-primary);
-  cursor: pointer;
 }
 
 .edit-form__error {

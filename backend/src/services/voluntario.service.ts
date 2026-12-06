@@ -92,6 +92,17 @@ export const updateVoluntarioSchema = z.object({
   firmoCodigoConducta: z.boolean().optional(),
 });
 
+export const updateDocumentacionSchema = z.object({
+  entregoCertificadoNacimiento: z.boolean({
+    required_error: 'El estado de entrega de copia de carnet de identidad es obligatorio',
+    invalid_type_error: 'El estado de entrega de copia de carnet de identidad debe ser booleano',
+  }),
+  firmoCodigoConducta: z.boolean({
+    required_error: 'El estado de firma del código de conducta es obligatorio',
+    invalid_type_error: 'El estado de firma del código de conducta debe ser booleano',
+  }),
+});
+
 export const listVoluntariosQuerySchema = z.object({
   q: z.string().trim().max(150).optional(),
   tipoVinculacion: tipoVinculacionEnum.optional(),
@@ -102,6 +113,7 @@ export type TipoVinculacion = z.infer<typeof tipoVinculacionEnum>;
 export type EstadoPeriodo = z.infer<typeof estadoPeriodoEnum>;
 export type CreateVoluntarioInput = z.infer<typeof createVoluntarioSchema>;
 export type UpdateVoluntarioInput = z.infer<typeof updateVoluntarioSchema>;
+export type UpdateDocumentacionInput = z.infer<typeof updateDocumentacionSchema>;
 export type ListVoluntariosQuery = z.infer<typeof listVoluntariosQuerySchema>;
 
 export interface PeriodoVoluntariadoData {
@@ -437,6 +449,26 @@ export class VoluntarioService {
         throw new HttpError(409, 'El carnet de identidad ya está registrado por otro voluntario');
       }
       throw error;
+    }
+
+    return this.getVoluntarioById(id);
+  }
+
+  public async updateDocumentacion(
+    id: number,
+    input: UpdateDocumentacionInput
+  ): Promise<VoluntarioDetail> {
+    const updatedResult = await query<{ id: number }>(
+      `UPDATE voluntario
+       SET entrego_certificado_nacimiento = $1,
+           firmo_codigo_conducta = $2
+       WHERE id = $3
+       RETURNING id`,
+      [input.entregoCertificadoNacimiento, input.firmoCodigoConducta, id]
+    );
+
+    if (!updatedResult.rows[0]) {
+      throw new HttpError(404, 'Voluntario no encontrado');
     }
 
     return this.getVoluntarioById(id);

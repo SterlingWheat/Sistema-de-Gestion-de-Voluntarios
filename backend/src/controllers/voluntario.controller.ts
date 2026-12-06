@@ -3,6 +3,7 @@ import { HttpError } from '../middlewares/error.middleware';
 import {
   createVoluntarioSchema,
   listVoluntariosQuerySchema,
+  updateDocumentacionSchema,
   updateVoluntarioSchema,
   voluntarioService,
 } from '../services/voluntario.service';
@@ -60,6 +61,21 @@ export class VoluntarioController {
 
       res.status(200).json({
         message: 'Información del voluntario actualizada correctamente',
+        voluntario,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async updateDocumentacion(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const voluntarioId = parseVoluntarioIdParam(req.params.id);
+      const data = updateDocumentacionSchema.parse(req.body);
+      const voluntario = await voluntarioService.updateDocumentacion(voluntarioId, data);
+
+      res.status(200).json({
+        message: 'Documentación del voluntario actualizada correctamente',
         voluntario,
       });
     } catch (error) {

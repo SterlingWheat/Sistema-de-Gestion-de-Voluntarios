@@ -10,5 +10,8 @@ voluntarioRouter.get('/', (req, res, next) => voluntarioController.list(req, res
 voluntarioRouter.post('/', (req, res, next) => voluntarioController.create(req, res, next));
 voluntarioRouter.get('/:id', (req, res, next) => voluntarioController.getById(req, res, next));
 voluntarioRouter.put('/:id', (req, res, next) => voluntarioController.update(req, res, next));
+voluntarioRouter.patch('/:id/documentacion', (req, res, next) =>
+  voluntarioController.updateDocumentacion(req, res, next)
+);
 
 export { voluntarioRouter };

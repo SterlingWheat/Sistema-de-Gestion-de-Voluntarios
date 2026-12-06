@@ -4,6 +4,8 @@ import type {
   GetVoluntarioResponse,
   ListVoluntariosParams,
   ListVoluntariosResponse,
+  UpdateVoluntarioDocumentacionPayload,
+  UpdateVoluntarioDocumentacionResponse,
   UpdateVoluntarioPayload,
   UpdateVoluntarioResponse,
 } from '../types/voluntario';
@@ -57,6 +59,16 @@ export const voluntarioService = {
   ): Promise<UpdateVoluntarioResponse> {
     return apiRequest<UpdateVoluntarioResponse>(`/voluntarios/${id}`, {
       method: 'PUT',
+      body: payload,
+    });
+  },
+
+  updateDocumentacion(
+    id: number,
+    payload: UpdateVoluntarioDocumentacionPayload
+  ): Promise<UpdateVoluntarioDocumentacionResponse> {
+    return apiRequest<UpdateVoluntarioDocumentacionResponse>(`/voluntarios/${id}/documentacion`, {
+      method: 'PATCH',
       body: payload,
     });
   },

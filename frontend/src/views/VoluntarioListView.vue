@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth.store';
 import { useVoluntarioStore } from '../stores/voluntario.store';
-import type { EstadoPeriodo, TipoVinculacion } from '../types/voluntario';
+import type { EstadoPeriodo, TipoVinculacion, Voluntario } from '../types/voluntario';
 
 const route = useRoute();
 const router = useRouter();
@@ -33,6 +33,10 @@ function getEstadoBadgeClass(estado: EstadoPeriodo | null): string {
 
 function getTipoBadgeClass(tipo: TipoVinculacion): string {
   return tipo === 'Pasante' ? 'tipo-pill--pasante' : 'tipo-pill--voluntario';
+}
+
+function isDocCompleta(vol: Voluntario): boolean {
+  return vol.entregoCertificadoNacimiento && vol.firmoCodigoConducta;
 }
 
 onMounted(async () => {
@@ -184,6 +188,7 @@ onMounted(async () => {
                 <th>Vinculación</th>
                 <th>Ingreso</th>
                 <th>Estado</th>
+                <th>Documentación</th>
                 <th>Acciones</th>
               </tr>
             </thead>
@@ -209,12 +214,20 @@ onMounted(async () => {
                   </span>
                 </td>
                 <td>
+                  <span
+                    class="doc-pill"
+                    :class="isDocCompleta(vol) ? 'doc-pill--complete' : 'doc-pill--pending'"
+                  >
+                    {{ isDocCompleta(vol) ? 'Completa' : 'Pendiente' }}
+                  </span>
+                </td>
+                <td>
                   <div class="voluntarios-table__actions">
                     <RouterLink
                       :to="`/voluntarios/${vol.id}`"
                       class="btn-table-action btn-table-action--detail"
                     >
-                      Ver
+                      Perfil
                     </RouterLink>
                     <RouterLink
                       :to="`/voluntarios/${vol.id}/editar`"
@@ -352,7 +365,8 @@ onMounted(async () => {
 }
 
 .tipo-pill,
-.status-pill {
+.status-pill,
+.doc-pill {
   display: inline-block;
   padding: 0.22rem 0.68rem;
   font-size: 0.78rem;
@@ -388,6 +402,18 @@ onMounted(async () => {
   color: var(--text-secondary);
   background-color: var(--bg-sage-tint);
   border: 1px solid var(--border-subtle);
+}
+
+.doc-pill--complete {
+  color: var(--status-success-text);
+  background-color: var(--status-success-bg);
+  border: 1px solid var(--status-success-border);
+}
+
+.doc-pill--pending {
+  color: var(--status-error-text);
+  background-color: var(--status-error-bg);
+  border: 1px solid var(--status-error-border);
 }
 
 .voluntarios-table__actions {

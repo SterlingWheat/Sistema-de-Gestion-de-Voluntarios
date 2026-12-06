@@ -7,6 +7,7 @@ import type {
   EstadoPeriodo,
   ListVoluntariosParams,
   TipoVinculacion,
+  UpdateVoluntarioDocumentacionPayload,
   UpdateVoluntarioPayload,
   Voluntario,
   VoluntarioDetalle,
@@ -131,6 +132,33 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     }
   }
 
+  async function updateDocumentacion(
+    id: number,
+    payload: UpdateVoluntarioDocumentacionPayload
+  ): Promise<VoluntarioDetalle | null> {
+    loading.value = true;
+    clearFeedback();
+
+    try {
+      const response = await voluntarioService.updateDocumentacion(id, payload);
+      selectedVoluntario.value = response.voluntario;
+      voluntarios.value = voluntarios.value.map((item) =>
+        item.id === response.voluntario.id ? response.voluntario : item
+      );
+      return response.voluntario;
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        errorMessage.value = error.message;
+        fieldErrors.value = error.errors ?? null;
+      } else {
+        errorMessage.value = 'No se pudo actualizar la documentación del voluntario.';
+      }
+      return null;
+    } finally {
+      loading.value = false;
+    }
+  }
+
   return {
     voluntarios,
     selectedVoluntario,
@@ -146,5 +174,6 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     fetchVoluntarioById,
     createVoluntario,
     updateVoluntario,
+    updateDocumentacion,
   };
 });
