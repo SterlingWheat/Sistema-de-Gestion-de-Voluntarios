@@ -99,6 +99,24 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/voluntarios/:id/horarios',
+    name: 'voluntario-horarios',
+    component: () => import('../views/VoluntarioHorarioEditView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Horarios del Voluntario - Casa Amandita',
+    },
+  },
+  {
+    path: '/horarios',
+    name: 'horarios-general',
+    component: () => import('../views/HorariosGeneralView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Vista General de Horarios - Casa Amandita',
+    },
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/login',
   },

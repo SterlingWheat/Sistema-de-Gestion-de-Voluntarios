@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
+import HorarioSemanalGrid from '../components/HorarioSemanalGrid.vue';
 import VoluntarioDocumentacionCard from '../components/VoluntarioDocumentacionCard.vue';
+import { useHorarioStore } from '../stores/horario.store';
 import { useVoluntarioStore } from '../stores/voluntario.store';
+import type { HorarioDia, PeriodoHistorialHorario } from '../types/horario';
 import type {
   EstadoPeriodo,
   UpdateVoluntarioDocumentacionPayload,
@@ -11,9 +14,12 @@ import type {
 
 const route = useRoute();
 const voluntarioStore = useVoluntarioStore();
+const horarioStore = useHorarioStore();
 
 const voluntarioId = computed<number>(() => Number(route.params.id));
 const voluntario = ref<VoluntarioDetalle | null>(null);
+const diasHorarioActivo = ref<HorarioDia[]>([]);
+const historialPorPeriodo = ref<PeriodoHistorialHorario[]>([]);
 const loadingDetail = ref<boolean>(true);
 const loadError = ref<string | null>(null);
 
@@ -37,13 +43,21 @@ async function loadDetail(): Promise<void> {
   loadingDetail.value = true;
   loadError.value = null;
 
-  const detail = await voluntarioStore.fetchVoluntarioById(voluntarioId.value);
+  const [detail, horarioData] = await Promise.all([
+    voluntarioStore.fetchVoluntarioById(voluntarioId.value),
+    horarioStore.fetchHorarioVoluntario(voluntarioId.value),
+  ]);
+
   if (!detail) {
     loadError.value =
       voluntarioStore.errorMessage ?? 'No se pudo cargar la información del voluntario.';
     voluntario.value = null;
+    diasHorarioActivo.value = [];
+    historialPorPeriodo.value = [];
   } else {
     voluntario.value = detail;
+    diasHorarioActivo.value = horarioData?.activos ?? [];
+    historialPorPeriodo.value = horarioData?.historialPorPeriodo ?? [];
   }
 
   loadingDetail.value = false;
@@ -83,14 +97,24 @@ onMounted(() => {
         <RouterLink to="/voluntarios" class="btn-amandita-secondary">
           ← Volver al Listado
         </RouterLink>
-        <RouterLink
-          v-if="voluntario"
-          :to="`/voluntarios/${voluntario.id}/editar`"
-          class="btn-amandita-primary"
-          data-testid="detail-edit-link"
-        >
-          Editar Información
-        </RouterLink>
+        <div class="detail-nav-actions__right">
+          <RouterLink
+            v-if="voluntario"
+            :to="`/voluntarios/${voluntario.id}/horarios`"
+            class="btn-amandita-secondary"
+            data-testid="detail-horarios-link"
+          >
+            Gestionar Horario
+          </RouterLink>
+          <RouterLink
+            v-if="voluntario"
+            :to="`/voluntarios/${voluntario.id}/editar`"
+            class="btn-amandita-primary"
+            data-testid="detail-edit-link"
+          >
+            Editar Información
+          </RouterLink>
+        </div>
       </div>
 
       <div v-if="loadingDetail" class="amandita-card detail-loading">
@@ -173,6 +197,86 @@ onMounted(() => {
           </dl>
         </section>
 
+        <section class="amandita-card detail-card" data-testid="detail-horario-section">
+          <div class="detail-horario-header">
+            <div>
+              <h2 class="detail-periodos__title">Horario Semanal Asignado</h2>
+              <p class="detail-horario-subtitle">
+                Jornada vigente de lunes a sábado para este voluntario o pasante.
+              </p>
+            </div>
+            <RouterLink
+              :to="`/voluntarios/${voluntario.id}/horarios`"
+              class="btn-amandita-secondary"
+            >
+              Modificar Horario e Historial
+            </RouterLink>
+          </div>
+
+          <HorarioSemanalGrid
+            mode="individual"
+            :dias-activos="diasHorarioActivo"
+            empty-message="Aún no se han asignado días de jornada a este voluntario."
+          />
+
+          <div
+            v-if="historialPorPeriodo.length > 0"
+            class="detail-horario-historial"
+            data-testid="detail-horario-historial"
+          >
+            <h3 class="detail-horario-historial__heading">
+              Historial de Horarios por Periodo
+            </h3>
+
+            <div
+              v-for="(grupo, gIdx) in historialPorPeriodo"
+              :key="`detail-periodo-${grupo.periodoId ?? gIdx}`"
+              class="detail-horario-periodo-group"
+            >
+              <div class="detail-horario-periodo-group__meta">
+                <strong>
+                  {{
+                    voluntario.nombreCompleto
+                      ? `Periodo de Voluntariado: ${voluntario.nombreCompleto}`
+                      : grupo.periodoId
+                        ? `Periodo #${grupo.periodoId}`
+                        : 'Periodo de Voluntariado'
+                  }}
+                </strong>
+                <span>
+                  (Ingreso: {{ grupo.fechaIngreso ?? 'No registrado' }} — Conclusión:
+                  {{ grupo.fechaConclusion ?? 'En curso' }})
+                </span>
+              </div>
+
+              <div class="detail-horario-versiones">
+                <div
+                  v-for="ver in grupo.versionesHorario"
+                  :key="`${grupo.periodoId ?? gIdx}-v-${ver.version}`"
+                  class="detail-horario-version-item"
+                  :data-testid="`detail-horario-version-${ver.version}`"
+                >
+                  <p class="detail-horario-version-item__dates">
+                    <strong>{{ ver.etiqueta }}</strong> —
+                    <span>Fecha de inicio: {{ ver.fechaDesde }}</span>
+                    <template v-if="ver.fechaHasta">
+                      <span> | Fecha de finalización: {{ ver.fechaHasta }}</span>
+                    </template>
+                    <template v-else>
+                      <span> | Vigente</span>
+                    </template>
+                  </p>
+                  <HorarioSemanalGrid
+                    mode="individual"
+                    :row-title="ver.etiqueta"
+                    :dias-activos="ver.dias"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <VoluntarioDocumentacionCard
           :copia-carnet-entregada="voluntario.entregoCertificadoNacimiento"
           :codigo-conducta-firmado="voluntario.firmoCodigoConducta"
@@ -238,6 +342,76 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.detail-nav-actions__right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.detail-horario-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.detail-horario-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.detail-horario-historial {
+  margin-top: 1.65rem;
+  padding-top: 1.35rem;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.detail-horario-historial__heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--text-primary);
+}
+
+.detail-horario-periodo-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.detail-horario-periodo-group__meta {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.detail-horario-versiones {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.detail-horario-version-item {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+}
+
+.detail-horario-version-item__dates {
+  margin: 0 0 0.65rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
 }
 
 .detail-card {
@@ -309,7 +483,7 @@ onMounted(() => {
 }
 
 .detail-periodos__title {
-  margin: 0 0 1rem;
+  margin: 0 0 0.25rem;
   font-family: var(--font-display);
   font-size: 1.2rem;
 }

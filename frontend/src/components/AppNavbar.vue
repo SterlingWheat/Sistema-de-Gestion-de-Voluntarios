@@ -18,6 +18,10 @@ const isVoluntariosSectionActive = computed<boolean>(() => {
   return route.path === '/voluntarios' || route.path.startsWith('/voluntarios/');
 });
 
+const isHorariosSectionActive = computed<boolean>(() => {
+  return route.path === '/horarios' || route.path.startsWith('/horarios/');
+});
+
 async function handleLogout(): Promise<void> {
   await authStore.logout();
   await router.push('/login');
@@ -59,6 +63,14 @@ async function handleLogout(): Promise<void> {
             :class="{ 'app-navbar__link--active': isVoluntariosSectionActive }"
           >
             Voluntarios
+          </RouterLink>
+
+          <RouterLink
+            to="/horarios"
+            class="app-navbar__link"
+            :class="{ 'app-navbar__link--active': isHorariosSectionActive }"
+          >
+            Horarios
           </RouterLink>
         </nav>
 

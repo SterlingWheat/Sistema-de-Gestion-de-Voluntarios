@@ -50,6 +50,17 @@ onMounted(async () => {
         </article>
 
         <article class="home-module amandita-card">
+          <h2 class="home-module__title">Gestión de Horarios</h2>
+          <p class="home-module__description">
+            Consulta la cuadrícula semanal de lunes a sábado, asigna o modifica jornadas
+            individuales y conserva el historial de cambios.
+          </p>
+          <RouterLink to="/horarios" class="btn-amandita-primary">
+            Abrir Horarios
+          </RouterLink>
+        </article>
+
+        <article class="home-module amandita-card">
           <h2 class="home-module__title">Administradores</h2>
           <p class="home-module__description">
             Administra las cuentas de acceso del sistema, crea nuevos administradores, edita sus
@@ -137,7 +148,7 @@ onMounted(async () => {
 
 .home-modules {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
 }
 
@@ -164,7 +175,7 @@ onMounted(async () => {
   line-height: 1.5;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .home-modules {
     grid-template-columns: 1fr;
   }
