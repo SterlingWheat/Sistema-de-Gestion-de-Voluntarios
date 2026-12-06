@@ -176,9 +176,12 @@ describe('HorarioService', () => {
           .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] }) // 2. SELECT voluntario
           .mockResolvedValueOnce({
             rowCount: 1,
+            rows: [{ id: 5, estado: 'Activo' }],
+          }) // 3. SELECT periodo vigente
+          .mockResolvedValueOnce({
+            rowCount: 1,
             rows: [{ diaSemana: 1, horaInicio: '08:00', horaFin: '12:00' }],
-          }) // 3. SELECT activos previos para validar cambios
-          .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 5 }] }) // 4. SELECT periodo vigente
+          }) // 4. SELECT activos previos para validar cambios
           .mockResolvedValueOnce({ rows: [{ maxVersion: 1 }] }) // 5. SELECT MAX(numero_version)
           .mockResolvedValueOnce({ rows: [] }) // 6. UPDATE fecha_hasta
           .mockResolvedValueOnce({ rows: [] }) // 7. INSERT día 1
@@ -263,12 +266,70 @@ describe('HorarioService', () => {
       expect(updated.historialPorPeriodo?.[0]?.periodoId).toBe(5);
     });
 
+    it('rechaza con HttpError 400 y hace ROLLBACK si el periodo del voluntario está Finalizado o Inactivo', async () => {
+      const mockClientFinalizado = {
+        query: vi
+          .fn()
+          .mockResolvedValueOnce({ rows: [] }) // BEGIN
+          .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] }) // SELECT voluntario
+          .mockResolvedValueOnce({
+            rowCount: 1,
+            rows: [{ id: 5, estado: 'Finalizado' }],
+          }) // SELECT periodo finalizado
+          .mockResolvedValueOnce({ rows: [] }), // ROLLBACK
+        release: vi.fn(),
+      };
+
+      vi.mocked(pool.connect).mockResolvedValueOnce(mockClientFinalizado as any);
+
+      await expect(
+        service.updateHorarioVoluntario(1, {
+          dias: [{ diaSemana: 1, horaInicio: '08:00', horaFin: '12:00' }],
+        })
+      ).rejects.toMatchObject({
+        statusCode: 400,
+      });
+
+      expect(mockClientFinalizado.query).toHaveBeenCalledWith('ROLLBACK');
+      expect(mockClientFinalizado.release).toHaveBeenCalledTimes(1);
+
+      const mockClientInactivo = {
+        query: vi
+          .fn()
+          .mockResolvedValueOnce({ rows: [] }) // BEGIN
+          .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] }) // SELECT voluntario
+          .mockResolvedValueOnce({
+            rowCount: 1,
+            rows: [{ id: 5, estado: 'Inactivo' }],
+          }) // SELECT periodo inactivo
+          .mockResolvedValueOnce({ rows: [] }), // ROLLBACK
+        release: vi.fn(),
+      };
+
+      vi.mocked(pool.connect).mockResolvedValueOnce(mockClientInactivo as any);
+
+      await expect(
+        service.updateHorarioVoluntario(1, {
+          dias: [{ diaSemana: 1, horaInicio: '08:00', horaFin: '12:00' }],
+        })
+      ).rejects.toMatchObject({
+        statusCode: 400,
+      });
+
+      expect(mockClientInactivo.query).toHaveBeenCalledWith('ROLLBACK');
+      expect(mockClientInactivo.release).toHaveBeenCalledTimes(1);
+    });
+
     it('rechaza con HttpError 400 y hace ROLLBACK si el horario no presenta cambios respecto al vigente', async () => {
       const mockClient = {
         query: vi
           .fn()
           .mockResolvedValueOnce({ rows: [] }) // BEGIN
           .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] }) // SELECT voluntario
+          .mockResolvedValueOnce({
+            rowCount: 1,
+            rows: [{ id: 5, estado: 'Activo' }],
+          }) // SELECT periodo activo
           .mockResolvedValueOnce({
             rowCount: 1,
             rows: [{ diaSemana: 1, horaInicio: '08:00', horaFin: '12:00' }],

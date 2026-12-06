@@ -6,11 +6,13 @@ const props = withDefaults(
   defineProps<{
     copiaCarnetEntregada: boolean;
     codigoConductaFirmado: boolean;
+    readonly?: boolean;
     saving?: boolean;
     errorMessage?: string | null;
     successMessage?: string | null;
   }>(),
   {
+    readonly: false,
     saving: false,
     errorMessage: null,
     successMessage: null,
@@ -56,7 +58,7 @@ function handleReset(): void {
 }
 
 function handleSubmit(): void {
-  if (props.saving) return;
+  if (props.saving || props.readonly) return;
   emit('save', {
     entregoCertificadoNacimiento: localCopiaCarnet.value,
     firmoCodigoConducta: localCodigoConducta.value,
@@ -127,7 +129,7 @@ function handleSubmit(): void {
             <input
               v-model="localCopiaCarnet"
               type="checkbox"
-              :disabled="saving"
+              :disabled="readonly || saving"
               data-testid="doc-carnet-checkbox"
             />
             <span>Marcar como entregado</span>
@@ -153,7 +155,7 @@ function handleSubmit(): void {
             <input
               v-model="localCodigoConducta"
               type="checkbox"
-              :disabled="saving"
+              :disabled="readonly || saving"
               data-testid="doc-conducta-checkbox"
             />
             <span>Marcar como firmado</span>
@@ -161,7 +163,7 @@ function handleSubmit(): void {
         </div>
       </div>
 
-      <div class="doc-form__actions">
+      <div v-if="!readonly" class="doc-form__actions">
         <button
           v-if="hasUnsavedChanges"
           type="button"

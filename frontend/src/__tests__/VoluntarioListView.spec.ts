@@ -61,8 +61,8 @@ describe('VoluntarioListView.vue', () => {
       firmoCodigoConducta: true,
       periodoId: 2,
       fechaIngreso: '2026-02-10',
-      fechaConclusion: null,
-      estadoPeriodo: 'Activo' as const,
+      fechaConclusion: '2026-07-15',
+      estadoPeriodo: 'Finalizado' as const,
     },
   ];
 
@@ -102,6 +102,7 @@ describe('VoluntarioListView.vue', () => {
     expect(tableText).toContain('8392014 LP');
     expect(tableText).toContain('Mateo Rojas Condori');
     expect(tableText).toContain('Pasante');
+    expect(tableText).toContain('Finalizado');
   });
 
   it('envía los parámetros de búsqueda y filtrado al buscar voluntarios', async () => {
@@ -162,5 +163,59 @@ describe('VoluntarioListView.vue', () => {
     expect(wrapper.get('[role="status"]').text()).toContain(
       'Voluntario "Valeria Andrea Mamani Quispe" registrado correctamente.'
     );
+  });
+
+  it('permite cambiar el estado de un voluntario activo desde la tabla', async () => {
+    const router = createTestRouter();
+    await router.push('/voluntarios');
+    await router.isReady();
+
+    const authStore = useAuthStore();
+    vi.spyOn(authStore, 'hydrateSession').mockResolvedValue(true);
+
+    const voluntarioStore = useVoluntarioStore();
+    vi.spyOn(voluntarioStore, 'fetchVoluntarios').mockImplementation(async () => {
+      voluntarioStore.voluntarios = mockVoluntarios;
+      return true;
+    });
+
+    const updateEstadoSpy = vi
+      .spyOn(voluntarioStore, 'updateEstadoVoluntario')
+      .mockResolvedValue({
+        ...mockVoluntarios[0]!,
+        estadoPeriodo: 'Inactivo',
+        periodos: [
+          {
+            id: 1,
+            voluntarioId: 1,
+            fechaIngreso: '2026-03-02',
+            fechaConclusion: null,
+            estado: 'Inactivo',
+          },
+        ],
+      });
+
+    const wrapper = mount(VoluntarioListView, {
+      global: {
+        plugins: [router],
+      },
+    });
+
+    await flushPromises();
+
+    const stateButtons = wrapper.findAll('.btn-table-action--state');
+    expect(stateButtons.length).toBeGreaterThan(0);
+    await stateButtons[0]!.trigger('click');
+
+    await wrapper.get('[data-testid="estado-modal-select"]').setValue('Inactivo');
+    await wrapper
+      .get('[data-testid="cambiar-estado-modal"] form')
+      .trigger('submit.prevent');
+    await flushPromises();
+
+    expect(updateEstadoSpy).toHaveBeenCalledWith(1, {
+      estado: 'Inactivo',
+      fechaConclusion: null,
+    });
   });
 });

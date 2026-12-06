@@ -225,6 +225,26 @@ describe('Rutas de Horarios (/api/horarios)', () => {
       expect(res.body.horario).toEqual(mockHorarioIndividual);
     });
 
+    it('responde 400 si el voluntario está en estado Inactivo o Finalizado', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.spyOn(horarioService, 'updateHorarioVoluntario').mockRejectedValueOnce(
+        new HttpError(
+          400,
+          'No se puede modificar el horario de un voluntario en estado Inactivo. El registro se encuentra en modo de solo lectura'
+        )
+      );
+
+      const res = await request(app)
+        .put('/api/horarios/1')
+        .set('Authorization', `Bearer ${validToken}`)
+        .send({
+          dias: [{ diaSemana: 1, horaInicio: '08:00', horaFin: '12:00' }],
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('solo lectura');
+    });
+
     it('responde 400 si no se envía ningún día en dias', async () => {
       vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
 

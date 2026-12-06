@@ -222,7 +222,9 @@ describe('VoluntarioHorarioEditView.vue', () => {
     );
     expect(wrapper.get('[data-testid="horario-semanal-grid"]').text()).toContain('08:00-12:00');
     const historialText = wrapper.get('[data-testid="horario-historial-periodos"]').text();
-    expect(historialText).toContain('Periodo de Voluntariado: Camila Alejandra Quispe Flores');
+    expect(historialText).toContain('Periodo 2');
+    expect(historialText).toContain('Periodo 1');
+    expect(historialText).toContain('Camila Alejandra Quispe Flores');
     expect(historialText).toContain('Horario 2');
     expect(historialText).toContain('Horario 1');
     expect(historialText).toContain('2026-06-30');
@@ -257,6 +259,37 @@ describe('VoluntarioHorarioEditView.vue', () => {
     await wrapper.get('[data-testid="horario-dia-checkbox-1"]').setValue(false);
     await flushPromises();
     expect((saveBtn.element as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('bloquea la edición de horarios en modo de solo lectura cuando el voluntario está Inactivo o Finalizado', async () => {
+    const router = createTestRouter();
+    await router.push('/voluntarios/3/horarios');
+    await router.isReady();
+
+    const voluntarioStore = useVoluntarioStore();
+    const horarioStore = useHorarioStore();
+
+    vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce({
+      ...mockVoluntarioDetalle,
+      estadoPeriodo: 'Inactivo',
+    });
+    vi.spyOn(horarioStore, 'fetchHorarioVoluntario').mockResolvedValueOnce(mockHorarioData);
+
+    const wrapper = mount(VoluntarioHorarioEditView, {
+      global: {
+        plugins: [router],
+      },
+    });
+
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="horario-readonly-notice"]').exists()).toBe(true);
+    expect((wrapper.get('[data-testid="horario-dia-checkbox-1"]').element as HTMLInputElement).disabled).toBe(
+      true
+    );
+    expect((wrapper.get('[data-testid="horario-save-button"]').element as HTMLButtonElement).disabled).toBe(
+      true
+    );
   });
 
   it('envía los días y rangos horarios seleccionados y actualiza el estado al guardar', async () => {

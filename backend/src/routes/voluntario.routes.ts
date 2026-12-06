@@ -13,5 +13,11 @@ voluntarioRouter.put('/:id', (req, res, next) => voluntarioController.update(req
 voluntarioRouter.patch('/:id/documentacion', (req, res, next) =>
   voluntarioController.updateDocumentacion(req, res, next)
 );
+voluntarioRouter.patch('/:id/estado', (req, res, next) =>
+  voluntarioController.updateEstado(req, res, next)
+);
+voluntarioRouter.post('/:id/reactivar', (req, res, next) =>
+  voluntarioController.reactivate(req, res, next)
+);
 
 export { voluntarioRouter };

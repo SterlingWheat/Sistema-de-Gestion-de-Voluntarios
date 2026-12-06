@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
+import CambiarEstadoVoluntarioModal, {
+  type CambiarEstadoModalSubmitPayload,
+  type EstadoModalMode,
+} from '../components/CambiarEstadoVoluntarioModal.vue';
 import HorarioSemanalGrid from '../components/HorarioSemanalGrid.vue';
 import VoluntarioDocumentacionCard from '../components/VoluntarioDocumentacionCard.vue';
 import { useHorarioStore } from '../stores/horario.store';
@@ -27,11 +31,44 @@ const savingDoc = ref<boolean>(false);
 const docErrorMessage = ref<string | null>(null);
 const docSuccessMessage = ref<string | null>(null);
 
+const estadoModalOpen = ref<boolean>(false);
+const estadoModalMode = ref<EstadoModalMode>('estado');
+const savingEstado = ref<boolean>(false);
+const estadoErrorMessage = ref<string | null>(null);
+const estadoSuccessMessage = ref<string | null>(null);
+
+const isReadOnly = computed<boolean>(() => {
+  return (
+    voluntario.value?.estadoPeriodo === 'Inactivo' ||
+    voluntario.value?.estadoPeriodo === 'Finalizado'
+  );
+});
+
+const readOnlyNoticeMessage = computed<string>(() => {
+  if (voluntario.value?.estadoPeriodo === 'Finalizado') {
+    return 'Este voluntario tiene su periodo Finalizado. La información, documentación y horarios se muestran en modo de solo lectura. Si deseas iniciar una nueva etapa, utiliza la opción «Reactivar Voluntario».';
+  }
+  return 'Este voluntario se encuentra actualmente en estado Inactivo. La información, documentación y horarios se muestran en modo de solo lectura; para realizar modificaciones, cámbialo nuevamente a estado Activo.';
+});
+
 function getEstadoBadgeClass(estado: EstadoPeriodo | null): string {
   if (estado === 'Activo') return 'status-pill--active';
   if (estado === 'Finalizado') return 'status-pill--finished';
   return 'status-pill--inactive';
 }
+
+function getPeriodoNumero(grupo: PeriodoHistorialHorario, index: number): number {
+  const periodos = voluntario.value?.periodos ?? [];
+  if (grupo.periodoId !== null && grupo.periodoId !== undefined && periodos.length > 0) {
+    const foundIdx = periodos.findIndex((p) => p.id === grupo.periodoId);
+    if (foundIdx !== -1) {
+      return periodos.length - foundIdx;
+    }
+  }
+  return historialPorPeriodo.value.length - index;
+}
+
+const ultimoPeriodo = computed(() => voluntario.value?.periodos[0] ?? null);
 
 async function loadDetail(): Promise<void> {
   if (!Number.isInteger(voluntarioId.value) || voluntarioId.value <= 0) {
@@ -63,10 +100,79 @@ async function loadDetail(): Promise<void> {
   loadingDetail.value = false;
 }
 
+function openEstadoModal(mode: EstadoModalMode): void {
+  estadoErrorMessage.value = null;
+  estadoModalMode.value = mode;
+  estadoModalOpen.value = true;
+}
+
+function closeEstadoModal(): void {
+  if (savingEstado.value) return;
+  estadoModalOpen.value = false;
+  estadoErrorMessage.value = null;
+}
+
+async function handleEstadoModalSubmit(payload: CambiarEstadoModalSubmitPayload): Promise<void> {
+  if (!voluntario.value || savingEstado.value) return;
+
+  savingEstado.value = true;
+  estadoErrorMessage.value = null;
+  estadoSuccessMessage.value = null;
+
+  if (payload.mode === 'reactivar') {
+    const updated = await voluntarioStore.reactivarVoluntario(voluntario.value.id, {
+      fechaIngreso: payload.fechaIngreso,
+    });
+
+    if (updated) {
+      voluntario.value = updated;
+      estadoModalOpen.value = false;
+      estadoSuccessMessage.value =
+        'Voluntario reactivado correctamente. Se inició un nuevo periodo de voluntariado.';
+      const horarioData = await horarioStore.fetchHorarioVoluntario(voluntario.value.id);
+      diasHorarioActivo.value = horarioData?.activos ?? [];
+      historialPorPeriodo.value = horarioData?.historialPorPeriodo ?? [];
+    } else {
+      estadoErrorMessage.value =
+        voluntarioStore.errorMessage ?? 'No se pudo reactivar al voluntario.';
+    }
+
+    savingEstado.value = false;
+    return;
+  }
+
+  if (!payload.estado) {
+    savingEstado.value = false;
+    return;
+  }
+
+  const updated = await voluntarioStore.updateEstadoVoluntario(voluntario.value.id, {
+    estado: payload.estado,
+    fechaConclusion: payload.fechaConclusion ?? null,
+  });
+
+  if (updated) {
+    voluntario.value = updated;
+    estadoModalOpen.value = false;
+    estadoSuccessMessage.value =
+      payload.estado === 'Finalizado'
+        ? 'Periodo de voluntariado finalizado correctamente.'
+        : `Estado del voluntario actualizado a ${payload.estado}.`;
+    const horarioData = await horarioStore.fetchHorarioVoluntario(voluntario.value.id);
+    diasHorarioActivo.value = horarioData?.activos ?? [];
+    historialPorPeriodo.value = horarioData?.historialPorPeriodo ?? [];
+  } else {
+    estadoErrorMessage.value =
+      voluntarioStore.errorMessage ?? 'No se pudo cambiar el estado del voluntario.';
+  }
+
+  savingEstado.value = false;
+}
+
 async function handleSaveDocumentacion(
   payload: UpdateVoluntarioDocumentacionPayload
 ): Promise<void> {
-  if (!voluntario.value || savingDoc.value) return;
+  if (!voluntario.value || savingDoc.value || isReadOnly.value) return;
 
   savingDoc.value = true;
   docErrorMessage.value = null;
@@ -98,8 +204,26 @@ onMounted(() => {
           ← Volver al Listado
         </RouterLink>
         <div class="detail-nav-actions__right">
+          <button
+            v-if="voluntario && voluntario.estadoPeriodo !== 'Finalizado'"
+            type="button"
+            class="btn-amandita-secondary"
+            data-testid="detail-cambiar-estado-btn"
+            @click="openEstadoModal('estado')"
+          >
+            Cambiar Estado
+          </button>
+          <button
+            v-if="voluntario && voluntario.estadoPeriodo === 'Finalizado'"
+            type="button"
+            class="btn-amandita-primary"
+            data-testid="detail-reactivar-btn"
+            @click="openEstadoModal('reactivar')"
+          >
+            Reactivar Voluntario
+          </button>
           <RouterLink
-            v-if="voluntario"
+            v-if="voluntario && !isReadOnly"
             :to="`/voluntarios/${voluntario.id}/horarios`"
             class="btn-amandita-secondary"
             data-testid="detail-horarios-link"
@@ -107,7 +231,7 @@ onMounted(() => {
             Gestionar Horario
           </RouterLink>
           <RouterLink
-            v-if="voluntario"
+            v-if="voluntario && !isReadOnly"
             :to="`/voluntarios/${voluntario.id}/editar`"
             class="btn-amandita-primary"
             data-testid="detail-edit-link"
@@ -115,6 +239,25 @@ onMounted(() => {
             Editar Información
           </RouterLink>
         </div>
+      </div>
+
+      <div
+        v-if="estadoSuccessMessage"
+        class="amandita-alert-success"
+        role="status"
+        data-testid="estado-success-alert"
+      >
+        {{ estadoSuccessMessage }}
+      </div>
+
+      <div
+        v-if="!loadingDetail && !loadError && voluntario && isReadOnly"
+        class="readonly-notice"
+        role="note"
+        data-testid="detail-readonly-notice"
+      >
+        <span class="readonly-notice__badge">Modo Solo Lectura</span>
+        <p class="readonly-notice__text">{{ readOnlyNoticeMessage }}</p>
       </div>
 
       <div v-if="loadingDetail" class="amandita-card detail-loading">
@@ -197,6 +340,7 @@ onMounted(() => {
           </dl>
         </section>
 
+        <!-- Bloque 1 independiente: Horario Semanal Asignado -->
         <section class="amandita-card detail-card" data-testid="detail-horario-section">
           <div class="detail-horario-header">
             <div>
@@ -206,8 +350,10 @@ onMounted(() => {
               </p>
             </div>
             <RouterLink
+              v-if="!isReadOnly"
               :to="`/voluntarios/${voluntario.id}/horarios`"
               class="btn-amandita-secondary"
+              data-testid="detail-modificar-horario-link"
             >
               Modificar Horario e Historial
             </RouterLink>
@@ -218,34 +364,54 @@ onMounted(() => {
             :dias-activos="diasHorarioActivo"
             empty-message="Aún no se han asignado días de jornada a este voluntario."
           />
+        </section>
 
-          <div
-            v-if="historialPorPeriodo.length > 0"
-            class="detail-horario-historial"
-            data-testid="detail-horario-historial"
-          >
-            <h3 class="detail-horario-historial__heading">
-              Historial de Horarios por Periodo
-            </h3>
+        <!-- Bloque 2 independiente: Historial de Horarios por Periodo -->
+        <section class="amandita-card detail-card" data-testid="detail-horario-historial">
+          <div class="detail-horario-header">
+            <div>
+              <h2 class="detail-periodos__title">Historial de Horarios por Periodo</h2>
+              <p class="detail-horario-subtitle">
+                Versiones de horario registradas y agrupadas por cada periodo de voluntariado.
+              </p>
+            </div>
+          </div>
 
-            <div
+          <div v-if="historialPorPeriodo.length === 0" class="detail-empty">
+            No existen registros históricos de horarios para este voluntario.
+          </div>
+
+          <div v-else class="detail-horario-periodos-list">
+            <article
               v-for="(grupo, gIdx) in historialPorPeriodo"
               :key="`detail-periodo-${grupo.periodoId ?? gIdx}`"
-              class="detail-horario-periodo-group"
+              class="periodo-segment-card"
+              :data-testid="`detail-periodo-grupo-${grupo.periodoId ?? gIdx}`"
             >
-              <div class="detail-horario-periodo-group__meta">
-                <strong>
-                  {{
-                    voluntario.nombreCompleto
-                      ? `Periodo de Voluntariado: ${voluntario.nombreCompleto}`
-                      : grupo.periodoId
-                        ? `Periodo #${grupo.periodoId}`
-                        : 'Periodo de Voluntariado'
-                  }}
-                </strong>
+              <header class="periodo-segment-card__header">
+                <div class="periodo-segment-card__title-group">
+                  <span class="periodo-segment-card__chip">
+                    Periodo {{ getPeriodoNumero(grupo, gIdx) }}
+                  </span>
+                  <h3 class="periodo-segment-card__title">
+                    {{ voluntario.nombreCompleto }}
+                  </h3>
+                </div>
+
+                <span
+                  v-if="grupo.estado"
+                  class="status-pill"
+                  :class="getEstadoBadgeClass(grupo.estado as EstadoPeriodo)"
+                >
+                  {{ grupo.estado }}
+                </span>
+              </header>
+
+              <div class="periodo-segment-card__dates">
+                <span><strong>Fecha de ingreso:</strong> {{ grupo.fechaIngreso ?? 'No registrada' }}</span>
+                <span class="periodo-segment-card__sep">•</span>
                 <span>
-                  (Ingreso: {{ grupo.fechaIngreso ?? 'No registrado' }} — Conclusión:
-                  {{ grupo.fechaConclusion ?? 'En curso' }})
+                  <strong>Fecha de conclusión:</strong> {{ grupo.fechaConclusion ?? 'En curso' }}
                 </span>
               </div>
 
@@ -273,20 +439,21 @@ onMounted(() => {
                   />
                 </div>
               </div>
-            </div>
+            </article>
           </div>
         </section>
 
         <VoluntarioDocumentacionCard
           :copia-carnet-entregada="voluntario.entregoCertificadoNacimiento"
           :codigo-conducta-firmado="voluntario.firmoCodigoConducta"
+          :readonly="isReadOnly"
           :saving="savingDoc"
           :error-message="docErrorMessage"
           :success-message="docSuccessMessage"
           @save="handleSaveDocumentacion"
         />
 
-        <section class="amandita-card detail-card">
+        <section class="amandita-card detail-card" data-testid="detail-periodos-section">
           <h2 class="detail-periodos__title">Historial de Periodos de Voluntariado</h2>
 
           <div v-if="voluntario.periodos.length === 0" class="detail-empty">
@@ -294,16 +461,21 @@ onMounted(() => {
           </div>
 
           <div v-else class="detail-table-wrap">
-            <table class="detail-table">
+            <table class="detail-table" data-testid="detail-periodos-table">
               <thead>
                 <tr>
+                  <th>Periodo</th>
                   <th>Fecha de Ingreso</th>
                   <th>Fecha de Conclusión</th>
                   <th>Estado</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="periodo in voluntario.periodos" :key="periodo.id">
+                <tr
+                  v-for="(periodo, index) in voluntario.periodos"
+                  :key="periodo.id"
+                >
+                  <td>{{ voluntario.periodos.length - index }}</td>
                   <td>{{ periodo.fechaIngreso }}</td>
                   <td>{{ periodo.fechaConclusion ?? '—' }}</td>
                   <td>
@@ -316,6 +488,19 @@ onMounted(() => {
             </table>
           </div>
         </section>
+
+        <CambiarEstadoVoluntarioModal
+          :open="estadoModalOpen"
+          :mode="estadoModalMode"
+          :voluntario-nombre="voluntario.nombreCompleto"
+          :estado-actual="voluntario.estadoPeriodo"
+          :fecha-ingreso-actual="voluntario.fechaIngreso"
+          :fecha-conclusion-anterior="ultimoPeriodo?.fechaConclusion ?? voluntario.fechaConclusion"
+          :submitting="savingEstado"
+          :error-message="estadoErrorMessage"
+          @close="closeEstadoModal"
+          @submit="handleEstadoModalSubmit"
+        />
       </template>
     </main>
   </div>
@@ -350,6 +535,35 @@ onMounted(() => {
   gap: 0.65rem;
 }
 
+.readonly-notice {
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-peach-tint);
+  border: 1px solid var(--color-terracotta-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.readonly-notice__badge {
+  align-self: flex-start;
+  padding: 0.18rem 0.65rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--text-primary);
+  background-color: var(--color-peach-soft);
+  border-radius: var(--radius-pill);
+}
+
+.readonly-notice__text {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
 .detail-horario-header {
   display: flex;
   flex-wrap: wrap;
@@ -365,47 +579,83 @@ onMounted(() => {
   color: var(--text-secondary);
 }
 
-.detail-horario-historial {
-  margin-top: 1.65rem;
-  padding-top: 1.35rem;
-  border-top: 1px dashed var(--border-subtle);
+.detail-horario-periodos-list {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1.35rem;
 }
 
-.detail-horario-historial__heading {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  color: var(--text-primary);
-}
-
-.detail-horario-periodo-group {
+.periodo-segment-card {
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--color-sage-deep);
+  background-color: var(--bg-sage-tint);
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
 }
 
-.detail-horario-periodo-group__meta {
-  font-size: 0.85rem;
+.periodo-segment-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.periodo-segment-card__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.periodo-segment-card__chip {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-on-sage);
+  background-color: var(--color-sage-soft);
+  border: 1px solid var(--color-sage-deep);
+  border-radius: var(--radius-pill);
+}
+
+.periodo-segment-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--text-primary);
+}
+
+.periodo-segment-card__dates {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.84rem;
   color: var(--text-secondary);
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
 }
 
+.periodo-segment-card__sep {
+  color: var(--text-muted);
+}
+
 .detail-horario-versiones {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.9rem;
 }
 
 .detail-horario-version-item {
   padding: 0.85rem 1rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background-color: var(--bg-surface);
+  background-color: var(--bg-surface-elevated);
 }
 
 .detail-horario-version-item__dates {

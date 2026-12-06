@@ -30,7 +30,7 @@ function createTestRouter() {
   });
 }
 
-describe('VoluntarioDetailView.vue — Perfil y Documentación', () => {
+describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados', () => {
   const mockDetallePendiente = {
     id: 3,
     nombreCompleto: 'Camila Alejandra Quispe Flores',
@@ -98,7 +98,7 @@ describe('VoluntarioDetailView.vue — Perfil y Documentación', () => {
     expect(wrapper.get('[data-testid="doc-conducta-status"]').text()).toBe('Pendiente');
   });
 
-  it('muestra las versiones históricas de horario numeradas con sus fechas de vigencia en el perfil', async () => {
+  it('muestra el horario vigente y el historial por periodo en bloques independientes con segmentación por periodo', async () => {
     const router = createTestRouter();
     await router.push('/voluntarios/3');
     await router.isReady();
@@ -203,7 +203,12 @@ describe('VoluntarioDetailView.vue — Perfil y Documentación', () => {
 
     await flushPromises();
 
+    const asignadoSection = wrapper.get('[data-testid="detail-horario-section"]');
+    expect(asignadoSection.text()).toContain('Horario Semanal Asignado');
+    expect(asignadoSection.text()).not.toContain('Historial de Horarios por Periodo');
+
     const historialSection = wrapper.get('[data-testid="detail-horario-historial"]');
+    expect(historialSection.text()).toContain('Periodo 1');
     expect(historialSection.text()).toContain('Horario 2');
     expect(historialSection.text()).toContain('Vigente');
     expect(historialSection.text()).toContain('Horario 1');
@@ -254,5 +259,135 @@ describe('VoluntarioDetailView.vue — Perfil y Documentación', () => {
     );
     expect(wrapper.get('[data-testid="doc-carnet-status"]').text()).toBe('Entregado');
     expect(wrapper.get('[data-testid="doc-conducta-status"]').text()).toBe('Firmado');
+  });
+
+  it('oculta acciones de edición y muestra aviso de solo lectura cuando el voluntario está Inactivo o Finalizado, y permite reactivar', async () => {
+    const router = createTestRouter();
+    await router.push('/voluntarios/3');
+    await router.isReady();
+
+    const voluntarioStore = useVoluntarioStore();
+    const horarioStore = useHorarioStore();
+
+    vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce(
+      mockDetallePendiente
+    );
+    vi.spyOn(horarioStore, 'fetchHorarioVoluntario').mockResolvedValue(mockHorarioVacio);
+
+    const inactiveDetail = {
+      ...mockDetallePendiente,
+      estadoPeriodo: 'Inactivo' as const,
+      periodos: [
+        {
+          id: 1,
+          voluntarioId: 3,
+          fechaIngreso: '2026-02-15',
+          fechaConclusion: null,
+          estado: 'Inactivo' as const,
+        },
+      ],
+    };
+
+    const finalizedDetail = {
+      ...mockDetallePendiente,
+      fechaConclusion: '2026-08-15',
+      estadoPeriodo: 'Finalizado' as const,
+      periodos: [
+        {
+          id: 1,
+          voluntarioId: 3,
+          fechaIngreso: '2026-02-15',
+          fechaConclusion: '2026-08-15',
+          estado: 'Finalizado' as const,
+        },
+      ],
+    };
+
+    const reactivatedDetail = {
+      ...mockDetallePendiente,
+      periodoId: 2,
+      fechaIngreso: '2026-09-01',
+      fechaConclusion: null,
+      estadoPeriodo: 'Activo' as const,
+      periodos: [
+        {
+          id: 2,
+          voluntarioId: 3,
+          fechaIngreso: '2026-09-01',
+          fechaConclusion: null,
+          estado: 'Activo' as const,
+        },
+        {
+          id: 1,
+          voluntarioId: 3,
+          fechaIngreso: '2026-02-15',
+          fechaConclusion: '2026-08-15',
+          estado: 'Finalizado' as const,
+        },
+      ],
+    };
+
+    const updateEstadoSpy = vi
+      .spyOn(voluntarioStore, 'updateEstadoVoluntario')
+      .mockResolvedValueOnce(inactiveDetail)
+      .mockResolvedValueOnce(finalizedDetail);
+
+    const reactivateSpy = vi
+      .spyOn(voluntarioStore, 'reactivarVoluntario')
+      .mockResolvedValueOnce(reactivatedDetail);
+
+    const wrapper = mount(VoluntarioDetailView, {
+      global: {
+        plugins: [router],
+      },
+    });
+
+    await flushPromises();
+
+    // Pasar a Inactivo: entra en solo lectura y oculta enlaces de edición/horarios
+    await wrapper.get('[data-testid="detail-cambiar-estado-btn"]').trigger('click');
+    await wrapper.get('[data-testid="estado-modal-select"]').setValue('Inactivo');
+    await wrapper
+      .get('[data-testid="cambiar-estado-modal"] form')
+      .trigger('submit.prevent');
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="detail-estado"]').text()).toBe('Inactivo');
+    expect(wrapper.find('[data-testid="detail-readonly-notice"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="detail-edit-link"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="detail-horarios-link"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="doc-save-button"]').exists()).toBe(false);
+
+    // Pasar a Finalizado: sigue en solo lectura y aparece Reactivar Voluntario
+    await wrapper.get('[data-testid="detail-cambiar-estado-btn"]').trigger('click');
+    await wrapper.get('[data-testid="estado-modal-select"]').setValue('Finalizado');
+    await wrapper.get('[data-testid="estado-modal-fecha-conclusion"]').setValue('2026-08-15');
+    await wrapper
+      .get('[data-testid="cambiar-estado-modal"] form')
+      .trigger('submit.prevent');
+    await flushPromises();
+
+    expect(updateEstadoSpy).toHaveBeenCalledTimes(2);
+    expect(wrapper.get('[data-testid="detail-estado"]').text()).toBe('Finalizado');
+    expect(wrapper.find('[data-testid="detail-readonly-notice"]').exists()).toBe(true);
+
+    // Reactivar creando un nuevo periodo
+    await wrapper.get('[data-testid="detail-reactivar-btn"]').trigger('click');
+    await wrapper.get('[data-testid="estado-modal-fecha-ingreso"]').setValue('2026-09-01');
+    await wrapper
+      .get('[data-testid="cambiar-estado-modal"] form')
+      .trigger('submit.prevent');
+    await flushPromises();
+
+    expect(reactivateSpy).toHaveBeenCalledWith(3, {
+      fechaIngreso: '2026-09-01',
+    });
+    expect(wrapper.get('[data-testid="detail-estado"]').text()).toBe('Activo');
+    expect(wrapper.find('[data-testid="detail-readonly-notice"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="detail-edit-link"]').exists()).toBe(true);
+    const periodosTableText = wrapper.get('[data-testid="detail-periodos-table"]').text();
+    expect(periodosTableText).toContain('2026-09-01');
+    expect(periodosTableText).toContain('2026-02-15');
+    expect(periodosTableText).toContain('2026-08-15');
   });
 });

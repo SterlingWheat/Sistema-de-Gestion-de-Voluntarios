@@ -3,6 +3,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app';
 import { pool, query } from '../src/config/db';
+import { HttpError } from '../src/middlewares/error.middleware';
 import { voluntarioService } from '../src/services/voluntario.service';
 
 const TEST_JWT_SECRET = 'clave_secreta_de_prueba_muy_larga_y_segura_123456';
@@ -83,6 +84,20 @@ describe('Rutas de Voluntarios (/api/voluntarios)', () => {
       const res = await request(app).patch('/api/voluntarios/1/documentacion').send({
         entregoCertificadoNacimiento: true,
         firmoCodigoConducta: true,
+      });
+      expect(res.status).toBe(401);
+    });
+
+    it('responde 401 en PATCH /api/voluntarios/:id/estado sin token JWT', async () => {
+      const res = await request(app).patch('/api/voluntarios/1/estado').send({
+        estado: 'Inactivo',
+      });
+      expect(res.status).toBe(401);
+    });
+
+    it('responde 401 en POST /api/voluntarios/:id/reactivar sin token JWT', async () => {
+      const res = await request(app).post('/api/voluntarios/1/reactivar').send({
+        fechaIngreso: '2026-09-01',
       });
       expect(res.status).toBe(401);
     });
@@ -304,8 +319,15 @@ describe('Rutas de Voluntarios (/api/voluntarios)', () => {
       vi.mocked(query)
         .mockResolvedValueOnce({ rows: [mockAdminAuth] } as any) // auth
         .mockResolvedValueOnce({
-          rows: [{ id: 2, entregoCertificadoNacimiento: true, firmoCodigoConducta: true }],
-        } as any) // existe voluntario
+          rows: [
+            {
+              id: 2,
+              entregoCertificadoNacimiento: true,
+              firmoCodigoConducta: true,
+              estadoPeriodo: 'Activo',
+            },
+          ],
+        } as any) // existe voluntario y editable
         .mockResolvedValueOnce({ rows: [] } as any) // sin duplicados CI
         .mockResolvedValueOnce({ rows: [] } as any) // UPDATE voluntario
         .mockResolvedValueOnce({ rows: [updatedSummary] } as any) // getById summary
@@ -327,6 +349,35 @@ describe('Rutas de Voluntarios (/api/voluntarios)', () => {
       expect(res.body.message).toBe('Información del voluntario actualizada correctamente');
       expect(res.body.voluntario.nombreCompleto).toBe('Carla Quispe Flores Actualizada');
       expect(res.body.voluntario.tipoVinculacion).toBe('Pasante');
+    });
+
+    it('responde 400 en PUT /api/voluntarios/:id si el voluntario está Inactivo o Finalizado', async () => {
+      vi.mocked(query)
+        .mockResolvedValueOnce({ rows: [mockAdminAuth] } as any)
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: 2,
+              entregoCertificadoNacimiento: true,
+              firmoCodigoConducta: true,
+              estadoPeriodo: 'Inactivo',
+            },
+          ],
+        } as any);
+
+      const res = await request(app)
+        .put('/api/voluntarios/2')
+        .set('Authorization', `Bearer ${validToken}`)
+        .send({
+          nombreCompleto: 'Carla Quispe Flores Actualizada',
+          carnetIdentidad: '9012345 CB',
+          celular: '78999999',
+          institucion: 'UPB',
+          carrera: 'Nutrición y Dietética',
+          tipoVinculacion: 'Pasante',
+        });
+
+      expect(res.status).toBe(400);
     });
 
     it('actualiza la documentación del voluntario en PATCH /api/voluntarios/:id/documentacion (200)', async () => {
@@ -375,6 +426,139 @@ describe('Rutas de Voluntarios (/api/voluntarios)', () => {
         firmoCodigoConducta: true,
       });
       expect(res.body.voluntario).toEqual(updatedDetail);
+    });
+  });
+
+  describe('Módulo 5: PATCH /api/voluntarios/:id/estado y POST /api/voluntarios/:id/reactivar', () => {
+    it('cambia el estado a Inactivo o Finalizado en PATCH /api/voluntarios/:id/estado (200)', async () => {
+      const finalizedDetail = {
+        id: 2,
+        nombreCompleto: 'Carla Quispe Flores',
+        carnetIdentidad: '9012345 CB',
+        celular: '78901234',
+        institucion: 'UPB',
+        carrera: 'Nutrición y Dietética',
+        tipoVinculacion: 'Voluntario' as const,
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+        periodoId: 4,
+        fechaIngreso: '2026-01-15',
+        fechaConclusion: '2026-08-15',
+        estadoPeriodo: 'Finalizado' as const,
+        periodos: [
+          {
+            id: 4,
+            voluntarioId: 2,
+            fechaIngreso: '2026-01-15',
+            fechaConclusion: '2026-08-15',
+            estado: 'Finalizado' as const,
+          },
+        ],
+      };
+
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      const estadoSpy = vi
+        .spyOn(voluntarioService, 'updateEstadoVoluntario')
+        .mockResolvedValueOnce(finalizedDetail);
+
+      const res = await request(app)
+        .patch('/api/voluntarios/2/estado')
+        .set('Authorization', `Bearer ${validToken}`)
+        .send({
+          estado: 'Finalizado',
+          fechaConclusion: '2026-08-15',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe('Periodo de voluntariado finalizado correctamente');
+      expect(estadoSpy).toHaveBeenCalledWith(2, {
+        estado: 'Finalizado',
+        fechaConclusion: '2026-08-15',
+      });
+      expect(res.body.voluntario.estadoPeriodo).toBe('Finalizado');
+      expect(res.body.voluntario.fechaConclusion).toBe('2026-08-15');
+    });
+
+    it('responde 400 en PATCH /api/voluntarios/:id/estado si el estado es inválido', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+
+      const res = await request(app)
+        .patch('/api/voluntarios/2/estado')
+        .set('Authorization', `Bearer ${validToken}`)
+        .send({ estado: 'Suspendido' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Datos de entrada inválidos');
+    });
+
+    it('reactiva un voluntario finalizado creando un nuevo periodo en POST /api/voluntarios/:id/reactivar (200)', async () => {
+      const reactivatedDetail = {
+        id: 2,
+        nombreCompleto: 'Carla Quispe Flores',
+        carnetIdentidad: '9012345 CB',
+        celular: '78901234',
+        institucion: 'UPB',
+        carrera: 'Nutrición y Dietética',
+        tipoVinculacion: 'Voluntario' as const,
+        entregoCertificadoNacimiento: true,
+        firmoCodigoConducta: true,
+        periodoId: 5,
+        fechaIngreso: '2026-09-01',
+        fechaConclusion: null,
+        estadoPeriodo: 'Activo' as const,
+        periodos: [
+          {
+            id: 5,
+            voluntarioId: 2,
+            fechaIngreso: '2026-09-01',
+            fechaConclusion: null,
+            estado: 'Activo' as const,
+          },
+          {
+            id: 4,
+            voluntarioId: 2,
+            fechaIngreso: '2026-01-15',
+            fechaConclusion: '2026-08-15',
+            estado: 'Finalizado' as const,
+          },
+        ],
+      };
+
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      const reactivateSpy = vi
+        .spyOn(voluntarioService, 'reactivateVoluntario')
+        .mockResolvedValueOnce(reactivatedDetail);
+
+      const res = await request(app)
+        .post('/api/voluntarios/2/reactivar')
+        .set('Authorization', `Bearer ${validToken}`)
+        .send({ fechaIngreso: '2026-09-01' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe(
+        'Voluntario reactivado e iniciado nuevo periodo correctamente'
+      );
+      expect(reactivateSpy).toHaveBeenCalledWith(2, { fechaIngreso: '2026-09-01' });
+      expect(res.body.voluntario.estadoPeriodo).toBe('Activo');
+      expect(res.body.voluntario.periodos).toHaveLength(2);
+    });
+
+    it('propaga HttpError 400 cuando se intenta reactivar un voluntario no finalizado', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.spyOn(voluntarioService, 'reactivateVoluntario').mockRejectedValueOnce(
+        new HttpError(
+          400,
+          'Solo se puede reactivar a un voluntario cuyo último periodo esté en estado Finalizado'
+        )
+      );
+
+      const res = await request(app)
+        .post('/api/voluntarios/2/reactivar')
+        .set('Authorization', `Bearer ${validToken}`)
+        .send({});
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('Solo se puede reactivar');
     });
   });
 });

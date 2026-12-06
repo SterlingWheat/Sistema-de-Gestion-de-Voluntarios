@@ -103,6 +103,18 @@ export const updateDocumentacionSchema = z.object({
   }),
 });
 
+export const updateEstadoVoluntarioSchema = z.object({
+  estado: estadoPeriodoEnum,
+  fechaConclusion: z
+    .union([dateStringSchema, z.literal(''), z.null()])
+    .optional()
+    .transform((val) => (val === '' ? null : val)),
+});
+
+export const reactivateVoluntarioSchema = z.object({
+  fechaIngreso: dateStringSchema.optional(),
+});
+
 export const listVoluntariosQuerySchema = z.object({
   q: z.string().trim().max(150).optional(),
   tipoVinculacion: tipoVinculacionEnum.optional(),
@@ -114,6 +126,8 @@ export type EstadoPeriodo = z.infer<typeof estadoPeriodoEnum>;
 export type CreateVoluntarioInput = z.infer<typeof createVoluntarioSchema>;
 export type UpdateVoluntarioInput = z.infer<typeof updateVoluntarioSchema>;
 export type UpdateDocumentacionInput = z.infer<typeof updateDocumentacionSchema>;
+export type UpdateEstadoVoluntarioInput = z.infer<typeof updateEstadoVoluntarioSchema>;
+export type ReactivateVoluntarioInput = z.infer<typeof reactivateVoluntarioSchema>;
 export type ListVoluntariosQuery = z.infer<typeof listVoluntariosQuerySchema>;
 
 export interface PeriodoVoluntariadoData {
@@ -184,7 +198,94 @@ const VOLUNTARIO_SUMMARY_SELECT = `
   ) p ON TRUE
 `;
 
+const PERIODOS_SELECT = `
+  SELECT
+    id,
+    voluntario_id AS "voluntarioId",
+    TO_CHAR(fecha_ingreso, 'YYYY-MM-DD') AS "fechaIngreso",
+    TO_CHAR(fecha_conclusion, 'YYYY-MM-DD') AS "fechaConclusion",
+    estado
+  FROM periodo_voluntariado
+  WHERE voluntario_id = $1
+  ORDER BY fecha_ingreso DESC, id DESC
+`;
+
 export class VoluntarioService {
+  private async ensureVoluntarioEditable(id: number): Promise<{
+    id: number;
+    entregoCertificadoNacimiento: boolean;
+    firmoCodigoConducta: boolean;
+  }> {
+    const existingTarget = await query<{
+      id: number;
+      entregoCertificadoNacimiento: boolean;
+      firmoCodigoConducta: boolean;
+      estadoPeriodo: EstadoPeriodo | null;
+    }>(
+      `SELECT
+         v.id,
+         v.entrego_certificado_nacimiento AS "entregoCertificadoNacimiento",
+         v.firmo_codigo_conducta AS "firmoCodigoConducta",
+         p.estado AS "estadoPeriodo"
+       FROM voluntario v
+       LEFT JOIN LATERAL (
+         SELECT pv.estado
+         FROM periodo_voluntariado pv
+         WHERE pv.voluntario_id = v.id
+         ORDER BY
+           CASE WHEN pv.estado <> 'Finalizado' THEN 0 ELSE 1 END,
+           pv.fecha_ingreso DESC,
+           pv.id DESC
+         LIMIT 1
+       ) p ON TRUE
+       WHERE v.id = $1
+       LIMIT 1`,
+      [id]
+    );
+
+    const current = existingTarget.rows[0];
+    if (!current) {
+      throw new HttpError(404, 'Voluntario no encontrado');
+    }
+
+    if (current.estadoPeriodo === 'Inactivo' || current.estadoPeriodo === 'Finalizado') {
+      throw new HttpError(
+        400,
+        `No se puede modificar la información de un voluntario en estado ${current.estadoPeriodo}. El registro se encuentra en modo de solo lectura`
+      );
+    }
+
+    return {
+      id: current.id,
+      entregoCertificadoNacimiento: current.entregoCertificadoNacimiento,
+      firmoCodigoConducta: current.firmoCodigoConducta,
+    };
+  }
+
+  private async buildDetailFromClient(
+    client: { query: typeof query },
+    id: number
+  ): Promise<VoluntarioDetail> {
+    const summaryResult = await client.query<VoluntarioSummary>(
+      `${VOLUNTARIO_SUMMARY_SELECT}
+       WHERE v.id = $1
+       LIMIT 1`,
+      [id]
+    );
+
+    const voluntario = summaryResult.rows[0];
+    if (!voluntario) {
+      throw new HttpError(404, 'Voluntario no encontrado');
+    }
+
+    const periodosResult = await client.query<PeriodoVoluntariadoData>(PERIODOS_SELECT, [id]);
+
+    return {
+      ...voluntario,
+      periodos: periodosResult.rows,
+    };
+  }
+
   public async createVoluntario(input: CreateVoluntarioInput): Promise<VoluntarioDetail> {
     const existingResult = await query<{ id: number }>(
       `SELECT id
@@ -364,18 +465,7 @@ export class VoluntarioService {
       throw new HttpError(404, 'Voluntario no encontrado');
     }
 
-    const periodosResult = await query<PeriodoVoluntariadoData>(
-      `SELECT
-         id,
-         voluntario_id AS "voluntarioId",
-         TO_CHAR(fecha_ingreso, 'YYYY-MM-DD') AS "fechaIngreso",
-         TO_CHAR(fecha_conclusion, 'YYYY-MM-DD') AS "fechaConclusion",
-         estado
-       FROM periodo_voluntariado
-       WHERE voluntario_id = $1
-       ORDER BY fecha_ingreso DESC, id DESC`,
-      [id]
-    );
+    const periodosResult = await query<PeriodoVoluntariadoData>(PERIODOS_SELECT, [id]);
 
     return {
       ...voluntario,
@@ -387,25 +477,7 @@ export class VoluntarioService {
     id: number,
     input: UpdateVoluntarioInput
   ): Promise<VoluntarioDetail> {
-    const existingTarget = await query<{
-      id: number;
-      entregoCertificadoNacimiento: boolean;
-      firmoCodigoConducta: boolean;
-    }>(
-      `SELECT
-         id,
-         entrego_certificado_nacimiento AS "entregoCertificadoNacimiento",
-         firmo_codigo_conducta AS "firmoCodigoConducta"
-       FROM voluntario
-       WHERE id = $1
-       LIMIT 1`,
-      [id]
-    );
-
-    const current = existingTarget.rows[0];
-    if (!current) {
-      throw new HttpError(404, 'Voluntario no encontrado');
-    }
+    const current = await this.ensureVoluntarioEditable(id);
 
     const duplicateResult = await query<{ id: number }>(
       `SELECT id
@@ -458,6 +530,8 @@ export class VoluntarioService {
     id: number,
     input: UpdateDocumentacionInput
   ): Promise<VoluntarioDetail> {
+    await this.ensureVoluntarioEditable(id);
+
     const updatedResult = await query<{ id: number }>(
       `UPDATE voluntario
        SET entrego_certificado_nacimiento = $1,
@@ -472,6 +546,228 @@ export class VoluntarioService {
     }
 
     return this.getVoluntarioById(id);
+  }
+
+  public async updateEstadoVoluntario(
+    id: number,
+    input: UpdateEstadoVoluntarioInput
+  ): Promise<VoluntarioDetail> {
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const volResult = await client.query<{ id: number }>(
+        `SELECT id FROM voluntario WHERE id = $1 LIMIT 1`,
+        [id]
+      );
+
+      if (!volResult.rows[0]) {
+        throw new HttpError(404, 'Voluntario no encontrado');
+      }
+
+      const periodoResult = await client.query<{
+        id: number;
+        estado: EstadoPeriodo;
+        fechaIngreso: string;
+        fechaConclusion: string | null;
+      }>(
+        `SELECT
+           id,
+           estado,
+           TO_CHAR(fecha_ingreso, 'YYYY-MM-DD') AS "fechaIngreso",
+           TO_CHAR(fecha_conclusion, 'YYYY-MM-DD') AS "fechaConclusion"
+         FROM periodo_voluntariado
+         WHERE voluntario_id = $1
+         ORDER BY
+           CASE WHEN estado <> 'Finalizado' THEN 0 ELSE 1 END,
+           fecha_ingreso DESC,
+           id DESC
+         LIMIT 1`,
+        [id]
+      );
+
+      const periodoActual = periodoResult.rows[0];
+      if (!periodoActual) {
+        throw new HttpError(400, 'El voluntario no tiene un periodo de voluntariado registrado');
+      }
+
+      if (periodoActual.estado === input.estado) {
+        throw new HttpError(
+          400,
+          `El voluntario ya se encuentra en estado ${input.estado}`
+        );
+      }
+
+      if (periodoActual.estado === 'Finalizado') {
+        throw new HttpError(
+          400,
+          'El periodo ya está Finalizado. Utiliza la reactivación para iniciar un nuevo periodo'
+        );
+      }
+
+      if (input.estado === 'Finalizado') {
+        if (input.fechaConclusion) {
+          await client.query(
+            `UPDATE periodo_voluntariado
+             SET estado = 'Finalizado',
+                 fecha_conclusion = $2::date
+             WHERE id = $1
+               AND fecha_ingreso <= $2::date`,
+            [periodoActual.id, input.fechaConclusion]
+          );
+
+          await client.query(
+            `UPDATE horario
+             SET fecha_hasta = $2::date
+             WHERE voluntario_id = $1
+               AND fecha_hasta IS NULL
+               AND fecha_desde <= $2::date`,
+            [id, input.fechaConclusion]
+          );
+        } else {
+          await client.query(
+            `UPDATE periodo_voluntariado
+             SET estado = 'Finalizado',
+                 fecha_conclusion = CURRENT_DATE
+             WHERE id = $1`,
+            [periodoActual.id]
+          );
+
+          await client.query(
+            `UPDATE horario
+             SET fecha_hasta = CURRENT_DATE
+             WHERE voluntario_id = $1
+               AND fecha_hasta IS NULL`,
+            [id]
+          );
+        }
+      } else {
+        // Transiciones Activo <-> Inactivo dentro del mismo periodo vigente
+        await client.query(
+          `UPDATE periodo_voluntariado
+           SET estado = $2,
+               fecha_conclusion = NULL
+           WHERE id = $1`,
+          [periodoActual.id, input.estado]
+        );
+      }
+
+      const detail = await this.buildDetailFromClient(client, id);
+      await client.query('COMMIT');
+      return detail;
+    } catch (error) {
+      await client.query('ROLLBACK');
+
+      if (isPgCheckViolation(error)) {
+        throw new HttpError(
+          400,
+          'La fecha de conclusión no es válida para el periodo o estado indicado'
+        );
+      }
+
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  public async reactivateVoluntario(
+    id: number,
+    input: ReactivateVoluntarioInput = {}
+  ): Promise<VoluntarioDetail> {
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const volResult = await client.query<{ id: number }>(
+        `SELECT id FROM voluntario WHERE id = $1 LIMIT 1`,
+        [id]
+      );
+
+      if (!volResult.rows[0]) {
+        throw new HttpError(404, 'Voluntario no encontrado');
+      }
+
+      const latestPeriodoResult = await client.query<{
+        id: number;
+        estado: EstadoPeriodo;
+        fechaIngreso: string;
+        fechaConclusion: string | null;
+      }>(
+        `SELECT
+           id,
+           estado,
+           TO_CHAR(fecha_ingreso, 'YYYY-MM-DD') AS "fechaIngreso",
+           TO_CHAR(fecha_conclusion, 'YYYY-MM-DD') AS "fechaConclusion"
+         FROM periodo_voluntariado
+         WHERE voluntario_id = $1
+         ORDER BY fecha_ingreso DESC, id DESC
+         LIMIT 1`,
+        [id]
+      );
+
+      const latestPeriodo = latestPeriodoResult.rows[0];
+      if (!latestPeriodo || latestPeriodo.estado !== 'Finalizado') {
+        throw new HttpError(
+          400,
+          'Solo se puede reactivar a un voluntario cuyo último periodo esté en estado Finalizado'
+        );
+      }
+
+      if (
+        input.fechaIngreso &&
+        latestPeriodo.fechaConclusion &&
+        input.fechaIngreso < latestPeriodo.fechaConclusion
+      ) {
+        throw new HttpError(
+          400,
+          'La nueva fecha de ingreso no puede ser anterior a la fecha de conclusión del periodo anterior'
+        );
+      }
+
+      if (input.fechaIngreso) {
+        await client.query(
+          `INSERT INTO periodo_voluntariado (
+             voluntario_id,
+             fecha_ingreso,
+             fecha_conclusion,
+             estado
+           )
+           VALUES ($1, $2::date, NULL, 'Activo')`,
+          [id, input.fechaIngreso]
+        );
+      } else {
+        await client.query(
+          `INSERT INTO periodo_voluntariado (
+             voluntario_id,
+             fecha_conclusion,
+             estado
+           )
+           VALUES ($1, NULL, 'Activo')`,
+          [id]
+        );
+      }
+
+      const detail = await this.buildDetailFromClient(client, id);
+      await client.query('COMMIT');
+      return detail;
+    } catch (error) {
+      await client.query('ROLLBACK');
+
+      if (isPgUniqueViolation(error)) {
+        throw new HttpError(409, 'Ya existe un periodo vigente para este voluntario');
+      }
+
+      if (isPgCheckViolation(error)) {
+        throw new HttpError(400, 'Los datos del nuevo periodo no cumplen las reglas de validación');
+      }
+
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }
 

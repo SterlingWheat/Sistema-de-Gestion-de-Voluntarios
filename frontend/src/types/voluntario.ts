@@ -59,6 +59,15 @@ export interface UpdateVoluntarioDocumentacionPayload {
   firmoCodigoConducta: boolean;
 }
 
+export interface UpdateVoluntarioEstadoPayload {
+  estado: EstadoPeriodo;
+  fechaConclusion?: string | null;
+}
+
+export interface ReactivarVoluntarioPayload {
+  fechaIngreso?: string;
+}
+
 export interface ListVoluntariosParams {
   q?: string;
   tipoVinculacion?: TipoVinculacion | '';
@@ -84,6 +93,16 @@ export interface UpdateVoluntarioResponse {
 }
 
 export interface UpdateVoluntarioDocumentacionResponse {
+  message: string;
+  voluntario: VoluntarioDetalle;
+}
+
+export interface UpdateVoluntarioEstadoResponse {
+  message: string;
+  voluntario: VoluntarioDetalle;
+}
+
+export interface ReactivarVoluntarioResponse {
   message: string;
   voluntario: VoluntarioDetalle;
 }

@@ -11,6 +11,7 @@ import type {
   PeriodoHistorialHorario,
   UpdateHorarioPayload,
 } from '../types/horario';
+import type { EstadoPeriodo, PeriodoVoluntariado } from '../types/voluntario';
 
 interface DiaFormState {
   diaSemana: DiaSemanaNumero;
@@ -35,6 +36,8 @@ const voluntarioStore = useVoluntarioStore();
 
 const voluntarioId = computed<number>(() => Number(route.params.id));
 const nombreVoluntario = ref<string>('');
+const estadoPeriodo = ref<EstadoPeriodo | null>(null);
+const periodosVoluntario = ref<PeriodoVoluntariado[]>([]);
 const loadingInitial = ref<boolean>(true);
 const loadError = ref<string | null>(null);
 const successMessage = ref<string | null>(null);
@@ -42,6 +45,32 @@ const successMessage = ref<string | null>(null);
 const activosActuales = ref<HorarioDia[]>([]);
 const historialHorarios = ref<HorarioHistorial[]>([]);
 const historialPorPeriodo = ref<PeriodoHistorialHorario[]>([]);
+
+const isReadOnly = computed<boolean>(() => {
+  return estadoPeriodo.value === 'Inactivo' || estadoPeriodo.value === 'Finalizado';
+});
+
+const readOnlyNoticeMessage = computed<string>(() => {
+  if (estadoPeriodo.value === 'Finalizado') {
+    return 'Este voluntario tiene su periodo Finalizado. No se pueden agregar ni modificar horarios mientras el periodo esté concluido; el historial se muestra en modo de solo lectura.';
+  }
+  return 'Este voluntario se encuentra actualmente en estado Inactivo. No se pueden agregar ni modificar horarios en este estado; la información se muestra en modo de solo lectura.';
+});
+
+function getEstadoBadgeClass(estado: string | null): string {
+  if (estado === 'Activo') return 'horario-periodo-pill--active';
+  return 'horario-periodo-pill--neutral';
+}
+
+function getPeriodoNumero(grupo: PeriodoHistorialHorario, index: number): number {
+  if (grupo.periodoId !== null && grupo.periodoId !== undefined && periodosVoluntario.value.length > 0) {
+    const foundIdx = periodosVoluntario.value.findIndex((p) => p.id === grupo.periodoId);
+    if (foundIdx !== -1) {
+      return periodosVoluntario.value.length - foundIdx;
+    }
+  }
+  return historialPorPeriodo.value.length - index;
+}
 
 const diasForm = reactive<DiaFormState[]>(
   DIAS_CATALOGO.map((d) => ({
@@ -131,6 +160,7 @@ const canSubmit = computed<boolean>(() => {
   return (
     !loadingInitial.value &&
     !loadError.value &&
+    !isReadOnly.value &&
     hasSelectedDays.value &&
     !hasUnchangedSchedule.value &&
     !hasInvalidRanges.value &&
@@ -165,6 +195,8 @@ async function loadData(): Promise<void> {
   }
 
   nombreVoluntario.value = voluntarioDetalle.nombreCompleto;
+  estadoPeriodo.value = voluntarioDetalle.estadoPeriodo;
+  periodosVoluntario.value = voluntarioDetalle.periodos;
   historialHorarios.value = horarioData.historial;
   historialPorPeriodo.value = horarioData.historialPorPeriodo ?? [];
   sincronizarFormularioDesdeActivos(horarioData.activos);
@@ -216,6 +248,16 @@ onMounted(() => {
       </div>
 
       <template v-else>
+        <div
+          v-if="isReadOnly"
+          class="readonly-notice"
+          role="note"
+          data-testid="horario-readonly-notice"
+        >
+          <span class="readonly-notice__badge">Modo Solo Lectura</span>
+          <p class="readonly-notice__text">{{ readOnlyNoticeMessage }}</p>
+        </div>
+
         <section class="amandita-card horario-edit-card">
           <header class="horario-edit-card__header">
             <div>
@@ -245,13 +287,16 @@ onMounted(() => {
                 v-for="item in diasForm"
                 :key="item.diaSemana"
                 class="horario-day-row"
-                :class="{ 'horario-day-row--enabled': item.habilitado }"
+                :class="{
+                  'horario-day-row--enabled': item.habilitado,
+                  'horario-day-row--readonly': isReadOnly,
+                }"
               >
                 <label class="horario-day-row__toggle">
                   <input
                     v-model="item.habilitado"
                     type="checkbox"
-                    :disabled="horarioStore.loading"
+                    :disabled="isReadOnly || horarioStore.loading"
                     :data-testid="`horario-dia-checkbox-${item.diaSemana}`"
                   />
                   <span class="horario-day-row__name">{{ item.nombre }}</span>
@@ -267,7 +312,7 @@ onMounted(() => {
                       v-model="item.horaInicio"
                       type="time"
                       class="amandita-input"
-                      :disabled="!item.habilitado || horarioStore.loading"
+                      :disabled="isReadOnly || !item.habilitado || horarioStore.loading"
                       :data-testid="`horario-inicio-${item.diaSemana}`"
                     />
                   </div>
@@ -281,7 +326,7 @@ onMounted(() => {
                       v-model="item.horaFin"
                       type="time"
                       class="amandita-input"
-                      :disabled="!item.habilitado || horarioStore.loading"
+                      :disabled="isReadOnly || !item.habilitado || horarioStore.loading"
                       :data-testid="`horario-fin-${item.diaSemana}`"
                     />
                   </div>
@@ -328,21 +373,18 @@ onMounted(() => {
               :data-testid="`horario-periodo-grupo-${grupo.periodoId ?? gIdx}`"
             >
               <header class="horario-periodo-block__header">
-                <div>
+                <div class="horario-periodo-block__identity">
+                  <span class="horario-periodo-block__chip">
+                    Periodo {{ getPeriodoNumero(grupo, gIdx) }}
+                  </span>
                   <h3 class="horario-periodo-block__title">
-                    {{
-                      nombreVoluntario
-                        ? `Periodo de Voluntariado: ${nombreVoluntario}`
-                        : grupo.periodoId
-                          ? `Periodo de Voluntariado #${grupo.periodoId}`
-                          : 'Periodo de Voluntariado'
-                    }}
+                    {{ nombreVoluntario || 'Periodo de Voluntariado' }}
                   </h3>
                   <p class="horario-periodo-block__dates">
-                    <span>Ingreso: {{ grupo.fechaIngreso ?? 'No registrado' }}</span>
+                    <span><strong>Ingreso:</strong> {{ grupo.fechaIngreso ?? 'No registrado' }}</span>
                     <span> • </span>
                     <span>
-                      Conclusión: {{ grupo.fechaConclusion ?? 'En curso' }}
+                      <strong>Conclusión:</strong> {{ grupo.fechaConclusion ?? 'En curso' }}
                     </span>
                   </p>
                 </div>
@@ -350,11 +392,7 @@ onMounted(() => {
                 <span
                   v-if="grupo.estado"
                   class="horario-periodo-pill"
-                  :class="
-                    grupo.estado === 'Activo'
-                      ? 'horario-periodo-pill--active'
-                      : 'horario-periodo-pill--neutral'
-                  "
+                  :class="getEstadoBadgeClass(grupo.estado)"
                 >
                   {{ grupo.estado }}
                 </span>
@@ -412,6 +450,35 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.readonly-notice {
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-peach-tint);
+  border: 1px solid var(--color-terracotta-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.readonly-notice__badge {
+  align-self: flex-start;
+  padding: 0.18rem 0.65rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--text-primary);
+  background-color: var(--color-peach-soft);
+  border-radius: var(--radius-pill);
+}
+
+.readonly-notice__text {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  line-height: 1.45;
 }
 
 .horario-edit-card {
@@ -474,6 +541,10 @@ onMounted(() => {
   border-color: var(--color-sage-deep);
 }
 
+.horario-day-row--readonly {
+  opacity: 0.72;
+}
+
 .horario-day-row__toggle {
   display: inline-flex;
   align-items: center;
@@ -517,34 +588,56 @@ onMounted(() => {
 .horario-periodos-list {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.35rem;
 }
 
 .horario-periodo-block {
   border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--color-sage-deep);
   border-radius: var(--radius-md);
-  padding: 1rem 1.15rem;
-  background-color: var(--bg-surface);
+  padding: 1.1rem 1.25rem;
+  background-color: var(--bg-sage-tint);
 }
 
 .horario-periodo-block__header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.9rem;
+}
+
+.horario-periodo-block__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.horario-periodo-block__chip {
+  align-self: flex-start;
+  padding: 0.18rem 0.65rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-on-sage);
+  background-color: var(--color-sage-soft);
+  border: 1px solid var(--color-sage-deep);
+  border-radius: var(--radius-pill);
 }
 
 .horario-periodo-block__title {
-  margin: 0;
+  margin: 0.1rem 0 0;
   font-family: var(--font-display);
-  font-size: 1.02rem;
+  font-size: 1.05rem;
   color: var(--text-primary);
 }
 
 .horario-periodo-block__dates {
   margin: 0.2rem 0 0;
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
   font-size: 0.84rem;
   color: var(--text-secondary);
 }
@@ -564,14 +657,14 @@ onMounted(() => {
 
 .horario-periodo-pill--neutral {
   color: var(--text-secondary);
-  background-color: var(--bg-sage-tint);
+  background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
 }
 
 .horario-versiones-list {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.9rem;
 }
 
 .horario-version-card {

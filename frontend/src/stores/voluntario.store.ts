@@ -6,8 +6,10 @@ import type {
   CreateVoluntarioPayload,
   EstadoPeriodo,
   ListVoluntariosParams,
+  ReactivarVoluntarioPayload,
   TipoVinculacion,
   UpdateVoluntarioDocumentacionPayload,
+  UpdateVoluntarioEstadoPayload,
   UpdateVoluntarioPayload,
   Voluntario,
   VoluntarioDetalle,
@@ -33,6 +35,12 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     searchQuery.value = '';
     filterTipoVinculacion.value = '';
     filterEstado.value = '';
+  }
+
+  function syncVoluntarioInList(updated: VoluntarioDetalle): void {
+    voluntarios.value = voluntarios.value.map((item) =>
+      item.id === updated.id ? { ...item, ...updated } : item
+    );
   }
 
   async function fetchVoluntarios(customParams?: ListVoluntariosParams): Promise<boolean> {
@@ -115,9 +123,7 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     try {
       const response = await voluntarioService.updateVoluntario(id, payload);
       selectedVoluntario.value = response.voluntario;
-      voluntarios.value = voluntarios.value.map((item) =>
-        item.id === response.voluntario.id ? response.voluntario : item
-      );
+      syncVoluntarioInList(response.voluntario);
       return response.voluntario;
     } catch (error) {
       if (error instanceof ApiClientError) {
@@ -142,9 +148,7 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     try {
       const response = await voluntarioService.updateDocumentacion(id, payload);
       selectedVoluntario.value = response.voluntario;
-      voluntarios.value = voluntarios.value.map((item) =>
-        item.id === response.voluntario.id ? response.voluntario : item
-      );
+      syncVoluntarioInList(response.voluntario);
       return response.voluntario;
     } catch (error) {
       if (error instanceof ApiClientError) {
@@ -152,6 +156,56 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
         fieldErrors.value = error.errors ?? null;
       } else {
         errorMessage.value = 'No se pudo actualizar la documentación del voluntario.';
+      }
+      return null;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function updateEstadoVoluntario(
+    id: number,
+    payload: UpdateVoluntarioEstadoPayload
+  ): Promise<VoluntarioDetalle | null> {
+    loading.value = true;
+    clearFeedback();
+
+    try {
+      const response = await voluntarioService.updateEstado(id, payload);
+      selectedVoluntario.value = response.voluntario;
+      syncVoluntarioInList(response.voluntario);
+      return response.voluntario;
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        errorMessage.value = error.message;
+        fieldErrors.value = error.errors ?? null;
+      } else {
+        errorMessage.value = 'No se pudo cambiar el estado del voluntario.';
+      }
+      return null;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function reactivarVoluntario(
+    id: number,
+    payload: ReactivarVoluntarioPayload = {}
+  ): Promise<VoluntarioDetalle | null> {
+    loading.value = true;
+    clearFeedback();
+
+    try {
+      const response = await voluntarioService.reactivarVoluntario(id, payload);
+      selectedVoluntario.value = response.voluntario;
+      syncVoluntarioInList(response.voluntario);
+      return response.voluntario;
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        errorMessage.value = error.message;
+        fieldErrors.value = error.errors ?? null;
+      } else {
+        errorMessage.value = 'No se pudo reactivar al voluntario.';
       }
       return null;
     } finally {
@@ -175,5 +229,7 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     createVoluntario,
     updateVoluntario,
     updateDocumentacion,
+    updateEstadoVoluntario,
+    reactivarVoluntario,
   };
 });

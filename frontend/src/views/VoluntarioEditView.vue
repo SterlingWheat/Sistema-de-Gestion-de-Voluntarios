@@ -31,10 +31,24 @@ const fechaIngresoActual = ref<string | null>(null);
 const loadingInitial = ref<boolean>(true);
 const loadError = ref<string | null>(null);
 
+const isReadOnly = computed<boolean>(() => {
+  return (
+    estadoPeriodoActual.value === 'Inactivo' || estadoPeriodoActual.value === 'Finalizado'
+  );
+});
+
+const readOnlyNoticeMessage = computed<string>(() => {
+  if (estadoPeriodoActual.value === 'Finalizado') {
+    return 'Este voluntario tiene su periodo Finalizado. Sus datos se muestran en modo de solo lectura y no pueden modificarse en este estado.';
+  }
+  return 'Este voluntario se encuentra en estado Inactivo. Sus datos se muestran en modo de solo lectura y no pueden modificarse mientras permanezca inactivo.';
+});
+
 const canSubmit = computed<boolean>(() => {
   return (
     !loadingInitial.value &&
     !loadError.value &&
+    !isReadOnly.value &&
     form.nombreCompleto.trim().length >= 3 &&
     form.carnetIdentidad.trim().length >= 4 &&
     form.celular.trim().length >= 7 &&
@@ -156,6 +170,16 @@ onMounted(() => {
 
         <form v-else class="edit-form" novalidate @submit.prevent="handleSubmit">
           <div
+            v-if="isReadOnly"
+            class="readonly-notice"
+            role="note"
+            data-testid="voluntario-edit-readonly-notice"
+          >
+            <span class="readonly-notice__badge">Modo Solo Lectura</span>
+            <p class="readonly-notice__text">{{ readOnlyNoticeMessage }}</p>
+          </div>
+
+          <div
             v-if="voluntarioStore.errorMessage"
             class="amandita-alert-error"
             role="alert"
@@ -172,7 +196,8 @@ onMounted(() => {
                 v-model="form.nombreCompleto"
                 type="text"
                 class="amandita-input"
-                :disabled="voluntarioStore.loading"
+                :disabled="isReadOnly || voluntarioStore.loading"
+                :readonly="isReadOnly"
                 required
               />
               <small v-if="getBackendFieldError('nombreCompleto')" class="edit-form__error">
@@ -187,7 +212,8 @@ onMounted(() => {
                 v-model="form.carnetIdentidad"
                 type="text"
                 class="amandita-input"
-                :disabled="voluntarioStore.loading"
+                :disabled="isReadOnly || voluntarioStore.loading"
+                :readonly="isReadOnly"
                 required
               />
               <small v-if="getBackendFieldError('carnetIdentidad')" class="edit-form__error">
@@ -202,7 +228,8 @@ onMounted(() => {
                 v-model="form.celular"
                 type="tel"
                 class="amandita-input"
-                :disabled="voluntarioStore.loading"
+                :disabled="isReadOnly || voluntarioStore.loading"
+                :readonly="isReadOnly"
                 required
               />
               <small v-if="getBackendFieldError('celular')" class="edit-form__error">
@@ -217,7 +244,8 @@ onMounted(() => {
                 v-model="form.institucion"
                 type="text"
                 class="amandita-input"
-                :disabled="voluntarioStore.loading"
+                :disabled="isReadOnly || voluntarioStore.loading"
+                :readonly="isReadOnly"
                 required
               />
               <small v-if="getBackendFieldError('institucion')" class="edit-form__error">
@@ -232,7 +260,8 @@ onMounted(() => {
                 v-model="form.carrera"
                 type="text"
                 class="amandita-input"
-                :disabled="voluntarioStore.loading"
+                :disabled="isReadOnly || voluntarioStore.loading"
+                :readonly="isReadOnly"
                 required
               />
               <small v-if="getBackendFieldError('carrera')" class="edit-form__error">
@@ -248,7 +277,7 @@ onMounted(() => {
                 id="tipoVinculacion"
                 v-model="form.tipoVinculacion"
                 class="amandita-input"
-                :disabled="voluntarioStore.loading"
+                :disabled="isReadOnly || voluntarioStore.loading"
                 required
               >
                 <option value="Voluntario">Voluntario</option>
@@ -262,9 +291,10 @@ onMounted(() => {
 
           <div class="edit-form__actions">
             <RouterLink to="/voluntarios" class="btn-amandita-secondary">
-              Cancelar
+              {{ isReadOnly ? 'Volver al Listado' : 'Cancelar' }}
             </RouterLink>
             <button
+              v-if="!isReadOnly"
               type="submit"
               class="btn-amandita-primary"
               :disabled="!canSubmit"
@@ -323,6 +353,36 @@ onMounted(() => {
 
 .edit-card__divider {
   margin: 1.25rem 0 1.5rem;
+}
+
+.readonly-notice {
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.2rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-peach-tint);
+  border: 1px solid var(--color-terracotta-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.readonly-notice__badge {
+  align-self: flex-start;
+  padding: 0.18rem 0.65rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--text-primary);
+  background-color: var(--color-peach-soft);
+  border-radius: var(--radius-pill);
+}
+
+.readonly-notice__text {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  line-height: 1.45;
 }
 
 .edit-status-badge {

@@ -290,6 +290,35 @@ export class HorarioService {
         throw new HttpError(404, 'Voluntario no encontrado');
       }
 
+      const periodoResult = await client.query<{ id: number; estado: string }>(
+        `SELECT id, estado
+         FROM periodo_voluntariado
+         WHERE voluntario_id = $1
+         ORDER BY
+           CASE WHEN estado <> 'Finalizado' THEN 0 ELSE 1 END,
+           fecha_ingreso DESC,
+           id DESC
+         LIMIT 1`,
+        [voluntarioId]
+      );
+
+      const periodoActual = periodoResult.rows[0] ?? null;
+      const periodoId = periodoActual?.id ?? null;
+
+      if (periodoActual?.estado === 'Finalizado') {
+        throw new HttpError(
+          400,
+          'No se puede modificar el horario de un voluntario con periodo Finalizado. Reactívalo para crear un nuevo periodo'
+        );
+      }
+
+      if (periodoActual?.estado === 'Inactivo') {
+        throw new HttpError(
+          400,
+          'No se puede modificar el horario de un voluntario en estado Inactivo. El registro se encuentra en modo de solo lectura'
+        );
+      }
+
       const activosPreviosResult = await client.query<HorarioDia>(
         `SELECT
            dia_semana AS "diaSemana",
@@ -298,8 +327,9 @@ export class HorarioService {
          FROM horario
          WHERE voluntario_id = $1
            AND fecha_hasta IS NULL
+           AND ($2::int IS NULL OR periodo_voluntariado_id = $2::int)
          ORDER BY dia_semana`,
-        [voluntarioId]
+        [voluntarioId, periodoId]
       );
 
       if (
@@ -311,20 +341,6 @@ export class HorarioService {
           'No se detectaron cambios respecto al horario vigente actual'
         );
       }
-
-      const periodoResult = await client.query<{ id: number }>(
-        `SELECT id
-         FROM periodo_voluntariado
-         WHERE voluntario_id = $1
-         ORDER BY
-           CASE WHEN estado <> 'Finalizado' THEN 0 ELSE 1 END,
-           fecha_ingreso DESC,
-           id DESC
-         LIMIT 1`,
-        [voluntarioId]
-      );
-
-      const periodoId = periodoResult.rows[0]?.id ?? null;
 
       // 1. Obtener la versión actual máxima
       const versionResult = await client.query<{ maxVersion: number }>(

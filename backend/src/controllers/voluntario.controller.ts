@@ -3,7 +3,9 @@ import { HttpError } from '../middlewares/error.middleware';
 import {
   createVoluntarioSchema,
   listVoluntariosQuerySchema,
+  reactivateVoluntarioSchema,
   updateDocumentacionSchema,
+  updateEstadoVoluntarioSchema,
   updateVoluntarioSchema,
   voluntarioService,
 } from '../services/voluntario.service';
@@ -76,6 +78,41 @@ export class VoluntarioController {
 
       res.status(200).json({
         message: 'Documentación del voluntario actualizada correctamente',
+        voluntario,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async updateEstado(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const voluntarioId = parseVoluntarioIdParam(req.params.id);
+      const data = updateEstadoVoluntarioSchema.parse(req.body);
+      const voluntario = await voluntarioService.updateEstadoVoluntario(voluntarioId, data);
+
+      const message =
+        data.estado === 'Finalizado'
+          ? 'Periodo de voluntariado finalizado correctamente'
+          : `Estado del voluntario actualizado a ${data.estado} correctamente`;
+
+      res.status(200).json({
+        message,
+        voluntario,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async reactivate(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const voluntarioId = parseVoluntarioIdParam(req.params.id);
+      const data = reactivateVoluntarioSchema.parse(req.body ?? {});
+      const voluntario = await voluntarioService.reactivateVoluntario(voluntarioId, data);
+
+      res.status(200).json({
+        message: 'Voluntario reactivado e iniciado nuevo periodo correctamente',
         voluntario,
       });
     } catch (error) {

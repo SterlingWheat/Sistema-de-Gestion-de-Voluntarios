@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import CambiarEstadoVoluntarioModal, {
+  type CambiarEstadoModalSubmitPayload,
+  type EstadoModalMode,
+} from '../components/CambiarEstadoVoluntarioModal.vue';
 import { useAuthStore } from '../stores/auth.store';
 import { useVoluntarioStore } from '../stores/voluntario.store';
 import type { EstadoPeriodo, TipoVinculacion, Voluntario } from '../types/voluntario';
@@ -11,6 +15,12 @@ const authStore = useAuthStore();
 const voluntarioStore = useVoluntarioStore();
 
 const bannerMessage = ref<string | null>(null);
+
+const modalOpen = ref<boolean>(false);
+const modalMode = ref<EstadoModalMode>('estado');
+const modalTarget = ref<Voluntario | null>(null);
+const savingModal = ref<boolean>(false);
+const modalErrorMessage = ref<string | null>(null);
 
 async function applyFilters(): Promise<void> {
   await voluntarioStore.fetchVoluntarios({
@@ -39,6 +49,71 @@ function isDocCompleta(vol: Voluntario): boolean {
   return vol.entregoCertificadoNacimiento && vol.firmoCodigoConducta;
 }
 
+function openListModal(vol: Voluntario, mode: EstadoModalMode): void {
+  modalTarget.value = vol;
+  modalMode.value = mode;
+  modalErrorMessage.value = null;
+  modalOpen.value = true;
+}
+
+function closeListModal(): void {
+  if (savingModal.value) return;
+  modalOpen.value = false;
+  modalTarget.value = null;
+  modalErrorMessage.value = null;
+}
+
+async function handleListModalSubmit(payload: CambiarEstadoModalSubmitPayload): Promise<void> {
+  if (!modalTarget.value || savingModal.value) return;
+
+  savingModal.value = true;
+  modalErrorMessage.value = null;
+
+  if (payload.mode === 'reactivar') {
+    const updated = await voluntarioStore.reactivarVoluntario(modalTarget.value.id, {
+      fechaIngreso: payload.fechaIngreso,
+    });
+
+    if (updated) {
+      bannerMessage.value = `Voluntario "${updated.nombreCompleto}" reactivado e iniciado nuevo periodo.`;
+      modalOpen.value = false;
+      modalTarget.value = null;
+      await applyFilters();
+    } else {
+      modalErrorMessage.value =
+        voluntarioStore.errorMessage ?? 'No se pudo reactivar al voluntario.';
+    }
+
+    savingModal.value = false;
+    return;
+  }
+
+  if (!payload.estado) {
+    savingModal.value = false;
+    return;
+  }
+
+  const updated = await voluntarioStore.updateEstadoVoluntario(modalTarget.value.id, {
+    estado: payload.estado,
+    fechaConclusion: payload.fechaConclusion ?? null,
+  });
+
+  if (updated) {
+    bannerMessage.value =
+      payload.estado === 'Finalizado'
+        ? `Periodo de "${updated.nombreCompleto}" finalizado correctamente.`
+        : `Estado de "${updated.nombreCompleto}" actualizado a ${payload.estado}.`;
+    modalOpen.value = false;
+    modalTarget.value = null;
+    await applyFilters();
+  } else {
+    modalErrorMessage.value =
+      voluntarioStore.errorMessage ?? 'No se pudo cambiar el estado del voluntario.';
+  }
+
+  savingModal.value = false;
+}
+
 onMounted(async () => {
   if (typeof route.query.created === 'string' && route.query.created.trim()) {
     bannerMessage.value = `Voluntario "${route.query.created}" registrado correctamente.`;
@@ -60,7 +135,7 @@ onMounted(async () => {
         <div>
           <h1 class="voluntarios-page-header__title">Gestión de Voluntarios</h1>
           <p class="voluntarios-page-header__subtitle">
-            Consulta, filtra y administra los datos de voluntarios y pasantes.
+            Consulta, filtra y administra los datos, estados y periodos de voluntarios y pasantes.
           </p>
         </div>
 
@@ -235,6 +310,22 @@ onMounted(async () => {
                     >
                       Editar
                     </RouterLink>
+                    <button
+                      v-if="vol.estadoPeriodo !== 'Finalizado'"
+                      type="button"
+                      class="btn-table-action btn-table-action--state"
+                      @click="openListModal(vol, 'estado')"
+                    >
+                      Estado
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      class="btn-table-action btn-table-action--reactivate"
+                      @click="openListModal(vol, 'reactivar')"
+                    >
+                      Reactivar
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -242,6 +333,19 @@ onMounted(async () => {
           </table>
         </div>
       </section>
+
+      <CambiarEstadoVoluntarioModal
+        :open="modalOpen"
+        :mode="modalMode"
+        :voluntario-nombre="modalTarget?.nombreCompleto ?? ''"
+        :estado-actual="modalTarget?.estadoPeriodo ?? null"
+        :fecha-ingreso-actual="modalTarget?.fechaIngreso ?? null"
+        :fecha-conclusion-anterior="modalTarget?.fechaConclusion ?? null"
+        :submitting="savingModal"
+        :error-message="modalErrorMessage"
+        @close="closeListModal"
+        @submit="handleListModalSubmit"
+      />
     </main>
   </div>
 </template>
@@ -453,6 +557,18 @@ onMounted(async () => {
 
 .btn-table-action--edit:hover {
   background-color: var(--color-peach-soft);
+}
+
+.btn-table-action--state {
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.btn-table-action--reactivate {
+  color: var(--status-success-text);
+  background-color: var(--status-success-bg);
+  border: 1px solid var(--status-success-border);
 }
 
 @media (max-width: 860px) {
