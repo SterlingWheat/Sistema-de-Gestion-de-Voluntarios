@@ -1,0 +1,34 @@
+import cors from 'cors';
+import express from 'express';
+import { env } from './config/env';
+import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
+import { authRouter } from './routes/auth.routes';
+
+const app = express();
+
+const allowedOrigins = env.CORS_ORIGIN.split(',').map((origin) => origin.trim());
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+
+app.use(express.json());
+
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'Casa Amandita - Gestión de Voluntarios',
+  });
+});
+
+app.use('/api/auth', authRouter);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+export { app };

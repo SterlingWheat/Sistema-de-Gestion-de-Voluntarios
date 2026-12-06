@@ -1,0 +1,203 @@
+/* =====================================================================
+ * Casa Amandita del Adulto Mayor - Sistema de Diseño y Paleta Visual
+ * Lema: "Dignidad, Respeto y Amor - Que se sienten como en casa"
+ * ===================================================================== */
+
+:root {
+  /* Paleta cromática principal */
+  --color-sage-deep: #a5aa94;
+  --color-sage-soft: #c4c9b2;
+  --color-cream-base: #efe3d3;
+  --color-peach-soft: #f1cdb7;
+  --color-terracotta-accent: #ef9d87;
+
+  /* Superficies y contrastes derivados */
+  --bg-page: var(--color-cream-base);
+  --bg-surface: #faf5ee;
+  --bg-surface-elevated: #ffffff;
+  --bg-sage-tint: color-mix(in srgb, var(--color-sage-soft) 35%, var(--bg-surface));
+  --bg-peach-tint: color-mix(in srgb, var(--color-peach-soft) 45%, var(--bg-surface));
+
+  /* Tipografía y textos */
+  --font-display: 'Georgia', 'Times New Roman', serif;
+  --font-script: 'Brush Script MT', 'Segoe Script', cursive;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --text-primary: #2f332b;
+  --text-secondary: #585e52;
+  --text-muted: #7a8074;
+  --text-on-accent: #ffffff;
+  --text-on-sage: #242920;
+
+  /* Bordes y radios orgánicos */
+  --border-subtle: color-mix(in srgb, var(--color-sage-deep) 35%, transparent);
+  --border-strong: var(--color-sage-deep);
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+
+  /* Sombras suaves y cálidas */
+  --shadow-soft: 0 10px 28px color-mix(in srgb, var(--color-sage-deep) 18%, transparent);
+  --shadow-card: 0 14px 36px color-mix(in srgb, var(--text-primary) 8%, transparent);
+
+  /* Estados semánticos armonizados con la paleta */
+  --status-error-bg: #fceae5;
+  --status-error-border: #d97757;
+  --status-error-text: #8c361c;
+
+  --status-success-bg: #e9eee4;
+  --status-success-border: var(--color-sage-deep);
+  --status-success-text: #324229;
+
+  /* Transiciones */
+  --transition-fast: 160ms ease;
+  --transition-base: 260ms ease;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fondo orgánico cálido con acentos en durazno y salvia */
+.amandita-backdrop {
+  position: relative;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 8% 12%, color-mix(in srgb, var(--color-peach-soft) 65%, transparent) 0%, transparent 42%),
+    radial-gradient(circle at 92% 88%, color-mix(in srgb, var(--color-sage-soft) 60%, transparent) 0%, transparent 45%),
+    linear-gradient(180deg, var(--bg-surface) 0%, var(--color-cream-base) 100%);
+}
+
+/* Tarjeta principal con estética acogedora */
+.amandita-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* Separador ondulado decorativo para secciones y formularios */
+.amandita-wave-divider {
+  width: 100%;
+  height: 20px;
+  background-repeat: repeat-x;
+  background-size: 80px 20px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 20'%3E%3Cpath d='M0 10 Q 20 0, 40 10 T 80 10' fill='none' stroke='%23c4c9b2' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* Controles de formulario consistentes */
+.amandita-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.amandita-input {
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  background-color: var(--bg-surface-elevated);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.amandita-input:focus {
+  outline: none;
+  border-color: var(--color-sage-deep);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-sage-soft) 45%, transparent);
+}
+
+.amandita-input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Botones principales y secundarios */
+.btn-amandita-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.35rem;
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-on-accent);
+  background-color: var(--color-terracotta-accent);
+  border: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: transform var(--transition-fast), background-color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.btn-amandita-primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-terracotta-accent) 88%, #000000);
+  transform: translateY(-1px);
+}
+
+.btn-amandita-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-amandita-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.15rem;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-on-sage);
+  background-color: var(--color-sage-soft);
+  border: 1px solid var(--color-sage-deep);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.btn-amandita-secondary:hover:not(:disabled) {
+  background-color: var(--color-sage-deep);
+  color: var(--text-on-accent);
+}
+
+/* Alertas */
+.amandita-alert-error {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--status-error-bg);
+  border: 1px solid var(--status-error-border);
+  color: var(--status-error-text);
+  font-size: 0.9rem;
+}
+
+.amandita-alert-success {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--status-success-bg);
+  border: 1px solid var(--status-success-border);
+  color: var(--status-success-text);
+  font-size: 0.9rem;
+}
