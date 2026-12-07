@@ -358,10 +358,17 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados
     expect(wrapper.find('[data-testid="detail-horarios-link"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="doc-save-button"]').exists()).toBe(false);
 
-    // Pasar a Finalizado: sigue en solo lectura y aparece Reactivar Voluntario
+    // Pasar a Finalizado: primer submit muestra advertencia, segundo submit confirma
     await wrapper.get('[data-testid="detail-cambiar-estado-btn"]').trigger('click');
     await wrapper.get('[data-testid="estado-modal-select"]').setValue('Finalizado');
     await wrapper.get('[data-testid="estado-modal-fecha-conclusion"]').setValue('2026-08-15');
+    await wrapper
+      .get('[data-testid="cambiar-estado-modal"] form')
+      .trigger('submit.prevent');
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="estado-modal-finalizar-warning"]').exists()).toBe(true);
+
     await wrapper
       .get('[data-testid="cambiar-estado-modal"] form')
       .trigger('submit.prevent');

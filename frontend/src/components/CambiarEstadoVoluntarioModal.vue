@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { EstadoPeriodo } from '../types/voluntario';
 
 export type EstadoModalMode = 'estado' | 'reactivar';
@@ -53,6 +53,8 @@ const formState = reactive<{
   fechaIngreso: getTodayIsoDate(),
 });
 
+const confirmFinalizarVisible = ref<boolean>(false);
+
 const availableStatusOptions = computed<Array<'Activo' | 'Inactivo' | 'Finalizado'>>(() => {
   if (props.estadoActual === 'Activo') {
     return ['Inactivo', 'Finalizado'];
@@ -66,6 +68,7 @@ const availableStatusOptions = computed<Array<'Activo' | 'Inactivo' | 'Finalizad
 watch(
   () => [props.open, props.mode, props.estadoActual] as const,
   ([isOpen]) => {
+    confirmFinalizarVisible.value = false;
     if (!isOpen) return;
 
     const today = getTodayIsoDate();
@@ -81,6 +84,13 @@ watch(
     }
   },
   { immediate: true }
+);
+
+watch(
+  () => [formState.estado, formState.fechaConclusion] as const,
+  () => {
+    confirmFinalizarVisible.value = false;
+  }
 );
 
 const fechaConclusionInvalid = computed<boolean>(() => {
@@ -109,8 +119,20 @@ const canSubmit = computed<boolean>(() => {
   return !fechaConclusionInvalid.value;
 });
 
+function emitEstadoFinal(): void {
+  if (!canSubmit.value) return;
+  confirmFinalizarVisible.value = false;
+  emit('submit', {
+    mode: 'estado',
+    estado: formState.estado,
+    fechaConclusion:
+      formState.estado === 'Finalizado' ? formState.fechaConclusion.trim() : null,
+  });
+}
+
 function handleClose(): void {
   if (props.submitting) return;
+  confirmFinalizarVisible.value = false;
   emit('close');
 }
 
@@ -125,12 +147,12 @@ function handleSubmit(): void {
     return;
   }
 
-  emit('submit', {
-    mode: 'estado',
-    estado: formState.estado,
-    fechaConclusion:
-      formState.estado === 'Finalizado' ? formState.fechaConclusion.trim() : null,
-  });
+  if (formState.estado === 'Finalizado' && !confirmFinalizarVisible.value) {
+    confirmFinalizarVisible.value = true;
+    return;
+  }
+
+  emitEstadoFinal();
 }
 </script>
 
@@ -241,6 +263,20 @@ function handleSubmit(): void {
               Al finalizar el periodo se registrará su fecha de conclusión y se cerrarán los
               horarios vigentes.
             </small>
+
+            <div
+              v-if="confirmFinalizarVisible && !fechaConclusionInvalid"
+              class="estado-modal__warning-box"
+              role="alert"
+              data-testid="estado-modal-finalizar-warning"
+            >
+              <span class="estado-modal__warning-badge">Aviso antes de guardar</span>
+              <p class="estado-modal__warning-text">
+                Una vez guardado el estado <strong>Finalizado</strong> con la fecha de conclusión
+                <strong>{{ formState.fechaConclusion }}</strong>, esta fecha no se podrá modificar
+                después. ¿Deseas continuar?
+              </p>
+            </div>
           </div>
         </template>
 
@@ -278,6 +314,17 @@ function handleSubmit(): void {
 
         <div class="estado-modal__actions">
           <button
+            v-if="confirmFinalizarVisible && mode === 'estado' && formState.estado === 'Finalizado'"
+            type="button"
+            class="btn-amandita-secondary"
+            :disabled="submitting"
+            data-testid="estado-modal-back-warning"
+            @click="confirmFinalizarVisible = false"
+          >
+            Revisar fecha
+          </button>
+          <button
+            v-else
             type="button"
             class="btn-amandita-secondary"
             :disabled="submitting"
@@ -286,6 +333,7 @@ function handleSubmit(): void {
           >
             Cancelar
           </button>
+
           <button
             type="submit"
             class="btn-amandita-primary"
@@ -297,7 +345,9 @@ function handleSubmit(): void {
                 ? 'Guardando...'
                 : mode === 'reactivar'
                   ? 'Confirmar Reactivación'
-                  : 'Confirmar Cambio'
+                  : confirmFinalizarVisible && formState.estado === 'Finalizado'
+                    ? 'Sí, finalizar y guardar'
+                    : 'Confirmar Cambio'
             }}
           </button>
         </div>
@@ -388,6 +438,36 @@ function handleSubmit(): void {
   margin: 0.35rem 0 0;
   font-size: 0.85rem;
   color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.estado-modal__warning-box {
+  margin-top: 0.85rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-peach-tint);
+  border: 1px solid var(--color-terracotta-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.estado-modal__warning-badge {
+  align-self: flex-start;
+  padding: 0.16rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-primary);
+  background-color: var(--color-peach-soft);
+  border-radius: var(--radius-pill);
+}
+
+.estado-modal__warning-text {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-primary);
   line-height: 1.45;
 }
 

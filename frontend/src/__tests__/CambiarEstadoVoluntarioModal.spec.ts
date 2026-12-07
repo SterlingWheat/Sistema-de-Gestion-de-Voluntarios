@@ -41,7 +41,7 @@ describe('CambiarEstadoVoluntarioModal.vue', () => {
     ]);
   });
 
-  it('requiere y valida la fecha de conclusión al seleccionar Finalizado', async () => {
+  it('requiere y valida la fecha de conclusión al seleccionar Finalizado y solicita confirmación de no modificación', async () => {
     const wrapper = mount(CambiarEstadoVoluntarioModal, {
       props: {
         open: true,
@@ -62,6 +62,12 @@ describe('CambiarEstadoVoluntarioModal.vue', () => {
     await wrapper.get('[data-testid="estado-modal-fecha-conclusion"]').setValue('2026-08-15');
     expect((confirmBtn.element as HTMLButtonElement).disabled).toBe(false);
 
+    // Primer envío: muestra la advertencia de que la fecha no podrá modificarse
+    await wrapper.get('form').trigger('submit.prevent');
+    expect(wrapper.find('[data-testid="estado-modal-finalizar-warning"]').exists()).toBe(true);
+    expect(wrapper.emitted('submit')).toBeUndefined();
+
+    // Segundo envío: confirma y emite submit
     await wrapper.get('form').trigger('submit.prevent');
     expect(wrapper.emitted('submit')).toEqual([
       [
