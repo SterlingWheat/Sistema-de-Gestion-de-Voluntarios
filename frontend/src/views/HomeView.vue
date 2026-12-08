@@ -40,6 +40,19 @@ onMounted(async () => {
       <section class="home-modules" aria-label="Módulos del sistema">
         <article class="home-module amandita-card">
           <div>
+            <h2 class="home-module__title">Dashboard y Reportes</h2>
+            <p class="home-module__description">
+              Consulta los indicadores generales de voluntarios, asistencias del día, próximas
+              jornadas y documentación pendiente, y descarga reportes en PDF o Excel.
+            </p>
+          </div>
+          <RouterLink to="/reportes-dashboard" class="btn-amandita-primary">
+            Abrir Dashboard y Reportes
+          </RouterLink>
+        </article>
+
+        <article class="home-module amandita-card">
+          <div>
             <h2 class="home-module__title">Voluntarios y Pasantes</h2>
             <p class="home-module__description">
               Registra nuevos voluntarios o pasantes, consulta el listado general, filtra por estado

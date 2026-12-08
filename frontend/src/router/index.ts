@@ -36,6 +36,15 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/reportes-dashboard',
+    name: 'dashboard-reportes',
+    component: () => import('../views/DashboardReportesView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Dashboard y Reportes - Casa Amandita',
+    },
+  },
+  {
     path: '/dashboard',
     name: 'dashboard',
     component: () => import('../views/DashboardView.vue'),

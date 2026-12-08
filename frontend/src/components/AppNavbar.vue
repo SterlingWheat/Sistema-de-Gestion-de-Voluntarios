@@ -10,6 +10,10 @@ const authStore = useAuthStore();
 
 const isHomeActive = computed<boolean>(() => route.path === '/inicio');
 
+const isDashboardReportesActive = computed<boolean>(() => {
+  return route.path === '/reportes-dashboard' || route.path.startsWith('/reportes-dashboard/');
+});
+
 const isAdminsSectionActive = computed<boolean>(() => {
   return route.path === '/dashboard' || route.path.startsWith('/administradores');
 });
@@ -51,6 +55,14 @@ async function handleLogout(): Promise<void> {
             :class="{ 'app-navbar__link--active': isHomeActive }"
           >
             Inicio
+          </RouterLink>
+
+          <RouterLink
+            to="/reportes-dashboard"
+            class="app-navbar__link"
+            :class="{ 'app-navbar__link--active': isDashboardReportesActive }"
+          >
+            Dashboard y Reportes
           </RouterLink>
 
           <RouterLink
