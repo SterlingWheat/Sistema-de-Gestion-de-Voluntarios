@@ -6,11 +6,18 @@ import CambiarEstadoVoluntarioModal, {
   type EstadoModalMode,
 } from '../components/CambiarEstadoVoluntarioModal.vue';
 import HistorialAsistenciaCard from '../components/HistorialAsistenciaCard.vue';
+import HistorialObservacionesCard from '../components/HistorialObservacionesCard.vue';
 import HorarioSemanalGrid from '../components/HorarioSemanalGrid.vue';
+import ObservacionModal, {
+  type ObservacionModalMode,
+  type ObservacionModalSubmitPayload,
+} from '../components/ObservacionModal.vue';
 import VoluntarioDocumentacionCard from '../components/VoluntarioDocumentacionCard.vue';
 import { useHorarioStore } from '../stores/horario.store';
+import { useObservacionStore } from '../stores/observacion.store';
 import { useVoluntarioStore } from '../stores/voluntario.store';
 import type { HorarioDia, PeriodoHistorialHorario } from '../types/horario';
+import type { ObservacionRegistro } from '../types/observacion';
 import type {
   EstadoPeriodo,
   UpdateVoluntarioDocumentacionPayload,
@@ -20,6 +27,7 @@ import type {
 const route = useRoute();
 const voluntarioStore = useVoluntarioStore();
 const horarioStore = useHorarioStore();
+const observacionStore = useObservacionStore();
 
 const voluntarioId = computed<number>(() => Number(route.params.id));
 const voluntario = ref<VoluntarioDetalle | null>(null);
@@ -37,6 +45,12 @@ const estadoModalMode = ref<EstadoModalMode>('estado');
 const savingEstado = ref<boolean>(false);
 const estadoErrorMessage = ref<string | null>(null);
 const estadoSuccessMessage = ref<string | null>(null);
+
+const observacionModalOpen = ref<boolean>(false);
+const observacionModalMode = ref<ObservacionModalMode>('create');
+const observacionSeleccionada = ref<ObservacionRegistro | null>(null);
+const observacionModalError = ref<string | null>(null);
+const observacionSuccessMessage = ref<string | null>(null);
 
 const isReadOnly = computed<boolean>(() => {
   return (
@@ -192,6 +206,76 @@ async function handleSaveDocumentacion(
   savingDoc.value = false;
 }
 
+function openCreateObservacionModal(): void {
+  observacionModalError.value = null;
+  observacionSuccessMessage.value = null;
+  observacionSeleccionada.value = null;
+  observacionModalMode.value = 'create';
+  observacionModalOpen.value = true;
+}
+
+function openEditObservacionModal(obs: ObservacionRegistro): void {
+  observacionModalError.value = null;
+  observacionSuccessMessage.value = null;
+  observacionSeleccionada.value = obs;
+  observacionModalMode.value = 'edit';
+  observacionModalOpen.value = true;
+}
+
+function closeObservacionModal(): void {
+  if (observacionStore.submitting) return;
+  observacionModalOpen.value = false;
+  observacionSeleccionada.value = null;
+  observacionModalError.value = null;
+}
+
+async function handleObservacionModalSubmit(
+  payload: ObservacionModalSubmitPayload
+): Promise<void> {
+  if (!voluntario.value || observacionStore.submitting) return;
+
+  observacionModalError.value = null;
+  observacionSuccessMessage.value = null;
+
+  if (payload.mode === 'edit' && payload.observacionId) {
+    const updated = await observacionStore.actualizarObservacion(payload.observacionId, {
+      fecha: payload.fecha,
+      descripcion: payload.descripcion,
+    });
+
+    if (updated) {
+      observacionModalOpen.value = false;
+      observacionSeleccionada.value = null;
+      observacionSuccessMessage.value = 'Observación actualizada correctamente.';
+      await observacionStore.fetchHistorialVoluntario(voluntario.value.id);
+    } else {
+      observacionModalError.value =
+        observacionStore.errorMessage ?? 'No se pudo actualizar la observación.';
+    }
+    return;
+  }
+
+  const created = await observacionStore.crearObservacion({
+    voluntarioId: voluntario.value.id,
+    fecha: payload.fecha,
+    descripcion: payload.descripcion,
+  });
+
+  if (created) {
+    observacionModalOpen.value = false;
+    observacionSeleccionada.value = null;
+    observacionSuccessMessage.value = 'Observación registrada correctamente.';
+    await observacionStore.fetchHistorialVoluntario(voluntario.value.id);
+  } else {
+    observacionModalError.value =
+      observacionStore.errorMessage ?? 'No se pudo registrar la observación.';
+  }
+}
+
+function handleObservacionDeleted(): void {
+  observacionSuccessMessage.value = null;
+}
+
 onMounted(() => {
   void loadDetail();
 });
@@ -249,6 +333,15 @@ onMounted(() => {
         data-testid="estado-success-alert"
       >
         {{ estadoSuccessMessage }}
+      </div>
+
+      <div
+        v-if="observacionSuccessMessage"
+        class="amandita-alert-success"
+        role="status"
+        data-testid="observacion-success-alert"
+      >
+        {{ observacionSuccessMessage }}
       </div>
 
       <div
@@ -450,6 +543,15 @@ onMounted(() => {
           :voluntario-nombre="voluntario.nombreCompleto"
         />
 
+        <!-- Módulo 7: Historial de Observaciones del Voluntario -->
+        <HistorialObservacionesCard
+          :voluntario-id="voluntario.id"
+          :voluntario-nombre="voluntario.nombreCompleto"
+          @create="openCreateObservacionModal"
+          @edit="openEditObservacionModal"
+          @deleted="handleObservacionDeleted"
+        />
+
         <VoluntarioDocumentacionCard
           :copia-carnet-entregada="voluntario.entregoCertificadoNacimiento"
           :codigo-conducta-firmado="voluntario.firmoCodigoConducta"
@@ -507,6 +609,17 @@ onMounted(() => {
           :error-message="estadoErrorMessage"
           @close="closeEstadoModal"
           @submit="handleEstadoModalSubmit"
+        />
+
+        <ObservacionModal
+          :open="observacionModalOpen"
+          :mode="observacionModalMode"
+          :voluntario-nombre="voluntario.nombreCompleto"
+          :observacion="observacionSeleccionada"
+          :submitting="observacionStore.submitting"
+          :error-message="observacionModalError"
+          @close="closeObservacionModal"
+          @submit="handleObservacionModalSubmit"
         />
       </template>
     </main>

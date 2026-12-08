@@ -5,6 +5,7 @@ import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import { asistenciaRouter } from './routes/asistencia.routes';
 import { authRouter } from './routes/auth.routes';
 import { horarioRouter } from './routes/horario.routes';
+import { observacionRouter } from './routes/observacion.routes';
 import { voluntarioRouter } from './routes/voluntario.routes';
 
 const app = express();
@@ -33,6 +34,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/voluntarios', voluntarioRouter);
 app.use('/api/horarios', horarioRouter);
 app.use('/api/asistencias', asistenciaRouter);
+app.use('/api/observaciones', observacionRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -2,6 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { observacionService } from '../services/observacion.service';
+import { useAsistenciaStore } from '../stores/asistencia.store';
 import { useHorarioStore } from '../stores/horario.store';
 import { useVoluntarioStore } from '../stores/voluntario.store';
 import VoluntarioDetailView from '../views/VoluntarioDetailView.vue';
@@ -30,7 +32,7 @@ function createTestRouter() {
   });
 }
 
-describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados', () => {
+describe('VoluntarioDetailView.vue — Perfil, Documentación, Ciclo de Estados y Observaciones', () => {
   const mockDetallePendiente = {
     id: 3,
     nombreCompleto: 'Camila Alejandra Quispe Flores',
@@ -62,11 +64,37 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados
     historialPorPeriodo: [],
   };
 
+  const mockHistorialObservacionesVacio = {
+    voluntarioId: 3,
+    nombreCompleto: 'Camila Alejandra Quispe Flores',
+    carnetIdentidad: '6985412 LP',
+    totalObservaciones: 0,
+    observaciones: [],
+  };
+
   beforeEach(() => {
     localStorage.clear();
     setActivePinia(createPinia());
     vi.restoreAllMocks();
   });
+
+  function stubSecondaryStores() {
+    const asistenciaStore = useAsistenciaStore();
+
+    vi.spyOn(asistenciaStore, 'fetchHistorialVoluntario').mockResolvedValue({
+      voluntarioId: 3,
+      nombreCompleto: 'Camila Alejandra Quispe Flores',
+      carnetIdentidad: '6985412 LP',
+      totalRegistros: 0,
+      totalPresentes: 0,
+      totalAusentes: 0,
+      registros: [],
+    });
+
+    vi.spyOn(observacionService, 'getHistorialVoluntario').mockResolvedValue(
+      mockHistorialObservacionesVacio
+    );
+  }
 
   it('muestra el perfil individual y los indicadores de documentación pendiente', async () => {
     const router = createTestRouter();
@@ -75,6 +103,8 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados
 
     const voluntarioStore = useVoluntarioStore();
     const horarioStore = useHorarioStore();
+    stubSecondaryStores();
+
     vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce(
       mockDetallePendiente
     );
@@ -105,6 +135,7 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados
 
     const voluntarioStore = useVoluntarioStore();
     const horarioStore = useHorarioStore();
+    stubSecondaryStores();
 
     vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce(
       mockDetallePendiente
@@ -224,6 +255,8 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados
 
     const voluntarioStore = useVoluntarioStore();
     const horarioStore = useHorarioStore();
+    stubSecondaryStores();
+
     vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce(
       mockDetallePendiente
     );
@@ -268,6 +301,7 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados
 
     const voluntarioStore = useVoluntarioStore();
     const horarioStore = useHorarioStore();
+    stubSecondaryStores();
 
     vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce(
       mockDetallePendiente
@@ -396,5 +430,121 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación y Ciclo de Estados
     expect(periodosTableText).toContain('2026-09-01');
     expect(periodosTableText).toContain('2026-02-15');
     expect(periodosTableText).toContain('2026-08-15');
+  });
+
+  it('permite registrar y editar observaciones desde el perfil individual del voluntario', async () => {
+    const router = createTestRouter();
+    await router.push('/voluntarios/3');
+    await router.isReady();
+
+    const voluntarioStore = useVoluntarioStore();
+    const horarioStore = useHorarioStore();
+
+    vi.spyOn(useAsistenciaStore(), 'fetchHistorialVoluntario').mockResolvedValue({
+      voluntarioId: 3,
+      nombreCompleto: 'Camila Alejandra Quispe Flores',
+      carnetIdentidad: '6985412 LP',
+      totalRegistros: 0,
+      totalPresentes: 0,
+      totalAusentes: 0,
+      registros: [],
+    });
+
+    vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce(
+      mockDetallePendiente
+    );
+    vi.spyOn(horarioStore, 'fetchHorarioVoluntario').mockResolvedValueOnce(mockHorarioVacio);
+
+    const createdObs = {
+      id: 7,
+      voluntarioId: 3,
+      nombreCompleto: 'Camila Alejandra Quispe Flores',
+      carnetIdentidad: '6985412 LP',
+      tipoVinculacion: 'Pasante' as const,
+      administradorId: 2,
+      administradorNombre: 'Ricardo Tomas Camacho Montalvo',
+      administradorUsuario: 'Ricardo',
+      fecha: '2026-12-05',
+      descripcion: 'Llegó tarde a su jornada.',
+      fechaCreacion: '2026-12-05 08:30:00+00',
+    };
+
+    const updatedObs = {
+      ...createdObs,
+      descripcion: 'Llegó 15 minutos tarde a su jornada.',
+    };
+
+    const getHistorialSpy = vi
+      .spyOn(observacionService, 'getHistorialVoluntario')
+      .mockResolvedValueOnce(mockHistorialObservacionesVacio)
+      .mockResolvedValueOnce({
+        voluntarioId: 3,
+        nombreCompleto: 'Camila Alejandra Quispe Flores',
+        carnetIdentidad: '6985412 LP',
+        totalObservaciones: 1,
+        observaciones: [createdObs],
+      })
+      .mockResolvedValueOnce({
+        voluntarioId: 3,
+        nombreCompleto: 'Camila Alejandra Quispe Flores',
+        carnetIdentidad: '6985412 LP',
+        totalObservaciones: 1,
+        observaciones: [updatedObs],
+      });
+
+    const crearSpy = vi
+      .spyOn(observacionService, 'crearObservacion')
+      .mockResolvedValueOnce({
+        message: 'Observación registrada correctamente',
+        observacion: createdObs,
+      });
+    const actualizarSpy = vi
+      .spyOn(observacionService, 'actualizarObservacion')
+      .mockResolvedValueOnce({
+        message: 'Observación actualizada correctamente',
+        observacion: updatedObs,
+      });
+
+    const wrapper = mount(VoluntarioDetailView, {
+      global: {
+        plugins: [router],
+      },
+    });
+
+    await flushPromises();
+
+    // Registrar observación
+    await wrapper.get('[data-testid="btn-nueva-observacion"]').trigger('click');
+    await wrapper.get('[data-testid="observacion-modal-fecha"]').setValue('2026-12-05');
+    await wrapper
+      .get('[data-testid="observacion-modal-descripcion"]')
+      .setValue('Llegó tarde a su jornada.');
+    await wrapper.get('[data-testid="observacion-modal"] form').trigger('submit.prevent');
+    await flushPromises();
+
+    expect(crearSpy).toHaveBeenCalledWith({
+      voluntarioId: 3,
+      fecha: '2026-12-05',
+      descripcion: 'Llegó tarde a su jornada.',
+    });
+    expect(wrapper.get('[data-testid="observacion-success-alert"]').text()).toContain(
+      'Observación registrada correctamente.'
+    );
+    expect(wrapper.text()).toContain('Llegó tarde a su jornada.');
+
+    // Editar observación
+    await wrapper.get('[data-testid="btn-editar-observacion"]').trigger('click');
+    await wrapper
+      .get('[data-testid="observacion-modal-descripcion"]')
+      .setValue('Llegó 15 minutos tarde a su jornada.');
+    await wrapper.get('[data-testid="observacion-modal"] form').trigger('submit.prevent');
+    await flushPromises();
+
+    expect(actualizarSpy).toHaveBeenCalledWith(7, {
+      fecha: '2026-12-05',
+      descripcion: 'Llegó 15 minutos tarde a su jornada.',
+    });
+    expect(getHistorialSpy).toHaveBeenCalledTimes(3);
+    expect(wrapper.text()).toContain('Llegó 15 minutos tarde a su jornada.');
   });
 });
