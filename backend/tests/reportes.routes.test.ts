@@ -3,6 +3,7 @@ import request, { type Response } from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app';
 import { query } from '../src/config/db';
+import { HttpError } from '../src/middlewares/error.middleware';
 import { reportesService } from '../src/services/reportes.service';
 
 const TEST_JWT_SECRET = 'clave_secreta_de_prueba_muy_larga_y_segura_123456';
@@ -66,6 +67,11 @@ describe('Rutas de Reportes (/api/reportes)', () => {
 
     it('responde 401 en GET /api/reportes/voluntarios/pdf sin token JWT', async () => {
       const res = await request(app).get('/api/reportes/voluntarios/pdf');
+      expect(res.status).toBe(401);
+    });
+
+    it('responde 401 en GET /api/reportes/actas/:periodoId sin token JWT', async () => {
+      const res = await request(app).get('/api/reportes/actas/1');
       expect(res.status).toBe(401);
     });
   });
@@ -155,6 +161,64 @@ describe('Rutas de Reportes (/api/reportes)', () => {
       expect(res.status).toBe(200);
       expect(spy).toHaveBeenCalledWith({ estado: 'Finalizado' });
       expect(res.headers['content-disposition']).toContain('reporte_voluntarios_finalizado_');
+    });
+  });
+
+  describe('GET /api/reportes/actas/:periodoId', () => {
+    it('genera y descarga el acta PDF de finalización para un periodo válido (200)', async () => {
+      const fakePdf = Buffer.from('%PDF-1.4 fake acta pdf content');
+
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      const spy = vi
+        .spyOn(reportesService, 'generarActaFinalizacionPdf')
+        .mockResolvedValueOnce({
+          buffer: fakePdf,
+          nombreCompleto: 'Luis Ruben Zelaya Rivera',
+        });
+
+      const res = await request(app)
+        .get('/api/reportes/actas/3')
+        .set('Authorization', `Bearer ${validToken}`)
+        .buffer(true)
+        .parse(binaryParser);
+
+      expect(res.status).toBe(200);
+      expect(spy).toHaveBeenCalledWith(3, 'Admin Casa Amandita');
+      expect(res.headers['content-type']).toContain('application/pdf');
+      expect(res.headers['content-disposition']).toContain(
+        'attachment; filename="acta_finalizacion_luis_ruben_zelaya_rivera.pdf"'
+      );
+      expect(res.headers['content-disposition']).not.toContain('periodo');
+      expect(Buffer.isBuffer(res.body)).toBe(true);
+      expect((res.body as Buffer).toString('ascii')).toContain('%PDF-1.4');
+    });
+
+    it('responde 400 si periodoId no es un entero positivo', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+
+      const res = await request(app)
+        .get('/api/reportes/actas/abc')
+        .set('Authorization', `Bearer ${validToken}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Identificador de periodo inválido');
+    });
+
+    it('propaga 400 cuando el periodo no está Finalizado', async () => {
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.spyOn(reportesService, 'generarActaFinalizacionPdf').mockRejectedValueOnce(
+        new HttpError(
+          400,
+          'Solo se pueden generar actas de finalización para periodos con estado Finalizado'
+        )
+      );
+
+      const res = await request(app)
+        .get('/api/reportes/actas/5')
+        .set('Authorization', `Bearer ${validToken}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('Finalizado');
     });
   });
 });

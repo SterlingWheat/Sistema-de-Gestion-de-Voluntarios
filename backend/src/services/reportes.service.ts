@@ -1,10 +1,52 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { query } from '../config/db';
+import { HttpError } from '../middlewares/error.middleware';
 import {
+  type EstadoPeriodo,
   type ListVoluntariosQuery,
+  type TipoVinculacion,
   type VoluntarioSummary,
   voluntarioService,
 } from './voluntario.service';
+
+export interface ActaFinalizacionData {
+  periodoId: number;
+  voluntarioId: number;
+  nombreCompleto: string;
+  carnetIdentidad: string;
+  institucion: string;
+  carrera: string;
+  tipoVinculacion: TipoVinculacion;
+  fechaIngreso: string;
+  fechaConclusion: string;
+  estadoPeriodo: EstadoPeriodo;
+}
+
+export interface ActaPdfResult {
+  buffer: Buffer;
+  nombreCompleto: string;
+}
+
+const BOLIVIA_TIMEZONE = 'America/La_Paz';
+
+function resolveLogoDocumentoPath(): string | null {
+  const candidates = [
+    path.resolve(__dirname, '../assets/logo-documento.jpeg'),
+    path.resolve(process.cwd(), 'src/assets/logo-documento.jpeg'),
+    path.resolve(process.cwd(), 'backend/src/assets/logo-documento.jpeg'),
+    path.resolve(process.cwd(), 'assets/logo-documento.jpeg'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
 
 function formatDocEstado(vol: VoluntarioSummary): string {
   const copia = vol.entregoCertificadoNacimiento ? 'Carnet: Entregado' : 'Carnet: Pendiente';
@@ -17,11 +59,336 @@ function formatEstadoLabel(estado?: string | null): string {
   return estado;
 }
 
-function formatGeneratedDate(): string {
-  return new Date().toISOString().replace('T', ' ').slice(0, 19);
+function formatGeneratedDate(date: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: BOLIVIA_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+
+  const parts = formatter.formatToParts(date);
+  const getPart = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((p) => p.type === type)?.value ?? '00';
+
+  const year = getPart('year');
+  const month = getPart('month');
+  const day = getPart('day');
+  const hour = getPart('hour');
+  const minute = getPart('minute');
+  const second = getPart('second');
+
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+}
+
+function formatFechaFormal(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  const [year, month, day] = parts;
+  const meses: Record<string, string> = {
+    '01': 'enero',
+    '02': 'febrero',
+    '03': 'marzo',
+    '04': 'abril',
+    '05': 'mayo',
+    '06': 'junio',
+    '07': 'julio',
+    '08': 'agosto',
+    '09': 'septiembre',
+    '10': 'octubre',
+    '11': 'noviembre',
+    '12': 'diciembre',
+  };
+  const mesNombre = meses[month!] ?? month;
+  return `${Number(day)} de ${mesNombre} de ${year}`;
 }
 
 export class ReportesService {
+  public async obtenerDatosActaFinalizacion(periodoId: number): Promise<ActaFinalizacionData> {
+    const result = await query<{
+      periodoId: number;
+      voluntarioId: number;
+      nombreCompleto: string;
+      carnetIdentidad: string;
+      institucion: string;
+      carrera: string;
+      tipoVinculacion: TipoVinculacion;
+      fechaIngreso: string;
+      fechaConclusion: string | null;
+      estadoPeriodo: EstadoPeriodo;
+    }>(
+      `SELECT
+         pv.id AS "periodoId",
+         v.id AS "voluntarioId",
+         v.nombre_completo AS "nombreCompleto",
+         v.carnet_identidad AS "carnetIdentidad",
+         v.institucion AS "institucion",
+         v.carrera AS "carrera",
+         v.tipo_vinculacion AS "tipoVinculacion",
+         TO_CHAR(pv.fecha_ingreso, 'YYYY-MM-DD') AS "fechaIngreso",
+         TO_CHAR(pv.fecha_conclusion, 'YYYY-MM-DD') AS "fechaConclusion",
+         pv.estado AS "estadoPeriodo"
+       FROM periodo_voluntariado pv
+       INNER JOIN voluntario v ON v.id = pv.voluntario_id
+       WHERE pv.id = $1
+       LIMIT 1`,
+      [periodoId]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      throw new HttpError(404, 'Periodo de voluntariado no encontrado');
+    }
+
+    if (row.estadoPeriodo !== 'Finalizado') {
+      throw new HttpError(
+        400,
+        'Solo se pueden generar actas de finalización para periodos con estado Finalizado'
+      );
+    }
+
+    if (!row.fechaConclusion) {
+      throw new HttpError(
+        400,
+        'El periodo finalizado no cuenta con una fecha de conclusión registrada'
+      );
+    }
+
+    return {
+      periodoId: row.periodoId,
+      voluntarioId: row.voluntarioId,
+      nombreCompleto: row.nombreCompleto,
+      carnetIdentidad: row.carnetIdentidad,
+      institucion: row.institucion,
+      carrera: row.carrera,
+      tipoVinculacion: row.tipoVinculacion,
+      fechaIngreso: row.fechaIngreso,
+      fechaConclusion: row.fechaConclusion,
+      estadoPeriodo: row.estadoPeriodo,
+    };
+  }
+
+  public async generarActaFinalizacionPdf(
+    periodoId: number,
+    administradoraNombre?: string
+  ): Promise<ActaPdfResult> {
+    const acta = await this.obtenerDatosActaFinalizacion(periodoId);
+    const logoPath = resolveLogoDocumentoPath();
+
+    const buffer = await new Promise<Buffer>((resolve, reject) => {
+      const doc = new PDFDocument({
+        size: 'LETTER',
+        margins: { top: 54, bottom: 58, left: 62, right: 62 },
+      });
+
+      const chunks: Buffer[] = [];
+      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', (err) => reject(err));
+
+      const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const startX = doc.page.margins.left;
+      const bottomLimit = doc.page.height - doc.page.margins.bottom;
+
+      const textPrimary = '#1F1F1F';
+      const textMuted = '#5A5A5A';
+      const ruleColor = '#D4D4D4';
+
+      // 1. Encabezado minimalista con logotipo de la fundación
+      let y = doc.page.margins.top;
+      const logoWidth = 84;
+      const logoHeight = 64;
+      const headerGap = 18;
+
+      if (logoPath) {
+        doc.image(logoPath, startX, y, {
+          fit: [logoWidth, logoHeight],
+          valign: 'center',
+        });
+      }
+
+      const headerTextX = logoPath ? startX + logoWidth + headerGap : startX;
+      const headerTextW = logoPath ? pageWidth - logoWidth - headerGap : pageWidth;
+
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8.5)
+        .fillColor(textMuted)
+        .text('FUNDACIÓN CASA AMANDITA DEL ADULTO MAYOR', headerTextX, y + 6, {
+          width: headerTextW,
+        });
+
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(15)
+        .fillColor(textPrimary)
+        .text('ACTA DE FINALIZACIÓN DE VOLUNTARIADO', headerTextX, y + 20, {
+          width: headerTextW,
+        });
+
+      doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor(textMuted)
+        .text(`Fecha y hora de emisión: ${formatGeneratedDate()}`, headerTextX, y + 41, {
+          width: headerTextW,
+        });
+
+      y += logoHeight + 16;
+
+      // Línea divisoria limpia
+      doc.save();
+      doc
+        .strokeColor(ruleColor)
+        .lineWidth(0.9)
+        .moveTo(startX, y)
+        .lineTo(startX + pageWidth, y)
+        .stroke();
+      doc.restore();
+
+      y += 24;
+
+      // 2. Cuerpo formal
+      const rolTexto =
+        acta.tipoVinculacion === 'Pasante' ? 'el/la pasante' : 'el/la voluntario/a';
+
+      doc
+        .font('Helvetica')
+        .fontSize(10.5)
+        .fillColor(textPrimary)
+        .lineGap(4.5)
+        .text(
+          `Por medio de la presente, la Fundación Casa Amandita del Adulto Mayor deja constancia de la finalización de la colaboración institucional de ${rolTexto} cuyos datos se detallan a continuación:`,
+          startX,
+          y,
+          { width: pageWidth, align: 'justify' }
+        );
+
+      y = doc.y + 22;
+
+      // 3. Tabla minimalista de datos identificados
+      const labelColWidth = 210;
+      const valueColWidth = pageWidth - labelColWidth;
+      const rowPaddingY = 9;
+
+      const filas: Array<{ label: string; value: string }> = [
+        { label: 'Nombre completo del voluntario', value: acta.nombreCompleto },
+        { label: 'Número de carnet de identidad', value: acta.carnetIdentidad },
+        { label: 'Universidad o instituto de procedencia', value: acta.institucion },
+        { label: 'Carrera', value: acta.carrera },
+        { label: 'Tipo de vinculación institucional', value: acta.tipoVinculacion },
+        { label: 'Fecha de inicio', value: formatFechaFormal(acta.fechaIngreso) },
+        { label: 'Fecha de conclusión', value: formatFechaFormal(acta.fechaConclusion) },
+      ];
+
+      doc.save();
+      doc
+        .strokeColor(ruleColor)
+        .lineWidth(0.75)
+        .moveTo(startX, y)
+        .lineTo(startX + pageWidth, y)
+        .stroke();
+      doc.restore();
+
+      for (const fila of filas) {
+        doc.font('Helvetica').fontSize(9.5);
+        const labelH = doc.heightOfString(fila.label, { width: labelColWidth - 12 });
+        doc.font('Helvetica-Bold').fontSize(10);
+        const valueH = doc.heightOfString(fila.value, { width: valueColWidth - 8 });
+        const rowH = Math.max(labelH, valueH) + rowPaddingY * 2;
+
+        doc
+          .font('Helvetica')
+          .fontSize(9.5)
+          .fillColor(textMuted)
+          .text(fila.label, startX + 4, y + rowPaddingY, {
+            width: labelColWidth - 12,
+          });
+
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(10)
+          .fillColor(textPrimary)
+          .text(fila.value, startX + labelColWidth + 4, y + rowPaddingY, {
+            width: valueColWidth - 8,
+          });
+
+        y += rowH;
+
+        doc.save();
+        doc
+          .strokeColor(ruleColor)
+          .lineWidth(0.6)
+          .moveTo(startX, y)
+          .lineTo(startX + pageWidth, y)
+          .stroke();
+        doc.restore();
+      }
+
+      y += 24;
+
+      // Párrafo de cierre
+      doc
+        .font('Helvetica')
+        .fontSize(10)
+        .fillColor(textPrimary)
+        .lineGap(4)
+        .text(
+          `Se extiende la presente acta de finalización, habiendo concluido su participación en fecha ${formatFechaFormal(acta.fechaConclusion)}, para los fines institucionales y académicos que correspondan.`,
+          startX,
+          y,
+          { width: pageWidth, align: 'justify' }
+        );
+
+      // 4. Espacio al final del documento para la firma de la administradora
+      const firmaWidth = 230;
+      const firmaX = startX + (pageWidth - firmaWidth) / 2;
+      const firmaLineY = Math.min(Math.max(doc.y + 72, bottomLimit - 68), bottomLimit - 42);
+
+      doc.save();
+      doc
+        .strokeColor(textPrimary)
+        .lineWidth(0.9)
+        .moveTo(firmaX, firmaLineY)
+        .lineTo(firmaX + firmaWidth, firmaLineY)
+        .stroke();
+
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(10)
+        .fillColor(textPrimary)
+        .text(
+          administradoraNombre ? administradoraNombre : 'Administradora',
+          firmaX,
+          firmaLineY + 7,
+          { width: firmaWidth, align: 'center' }
+        );
+
+      doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor(textMuted)
+        .text(
+          'Administración · Fundación Casa Amandita del Adulto Mayor',
+          firmaX,
+          firmaLineY + 21,
+          { width: firmaWidth, align: 'center' }
+        );
+      doc.restore();
+
+      doc.end();
+    });
+
+    return {
+      buffer,
+      nombreCompleto: acta.nombreCompleto,
+    };
+  }
+
   public async generarReporteVoluntariosExcel(
     filters: ListVoluntariosQuery = {}
   ): Promise<Buffer> {

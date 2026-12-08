@@ -33,6 +33,13 @@ function buildReporteQueryString(params?: ReporteVoluntariosParams): string {
   return query ? `?${query}` : '';
 }
 
+function sanitizeFilenameSlug(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/gi, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 function extractFilenameFromHeader(disposition: string | null, fallbackName: string): string {
   if (!disposition) return fallbackName;
   const utf8Match = disposition.match(/filename\*=UTF-8''([^;\s]+)/i);
@@ -55,12 +62,11 @@ export interface DescargarReporteResult {
   size: number;
 }
 
-async function fetchReporteBlob(
+async function fetchBlobFile(
   path: string,
   fallbackFilename: string,
-  params?: ReporteVoluntariosParams
+  queryString = ''
 ): Promise<DescargarReporteResult> {
-  const queryString = buildReporteQueryString(params);
   const url = `${API_BASE_URL}${path}${queryString}`;
   const token = readToken();
 
@@ -78,7 +84,7 @@ async function fetchReporteBlob(
   } catch {
     throw new ApiClientError(
       0,
-      'No se pudo conectar con el servidor para generar el reporte. Verifica tu conexión.'
+      'No se pudo conectar con el servidor para generar el archivo. Verifica tu conexión.'
     );
   }
 
@@ -87,7 +93,7 @@ async function fetchReporteBlob(
       window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
     }
 
-    let message = `Error HTTP ${response.status} al generar el reporte`;
+    let message = `Error HTTP ${response.status} al generar el archivo`;
     const contentType = response.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
       try {
@@ -132,20 +138,40 @@ export const reportesService = {
   descargarVoluntariosExcel(params?: ReporteVoluntariosParams): Promise<DescargarReporteResult> {
     const today = new Date().toISOString().slice(0, 10);
     const suffix = params?.estado ? params.estado.toLowerCase() : 'general';
-    return fetchReporteBlob(
+    const queryString = buildReporteQueryString(params);
+    return fetchBlobFile(
       '/reportes/voluntarios/excel',
       `reporte_voluntarios_${suffix}_${today}.xlsx`,
-      params
+      queryString
     );
   },
 
   descargarVoluntariosPdf(params?: ReporteVoluntariosParams): Promise<DescargarReporteResult> {
     const today = new Date().toISOString().slice(0, 10);
     const suffix = params?.estado ? params.estado.toLowerCase() : 'general';
-    return fetchReporteBlob(
+    const queryString = buildReporteQueryString(params);
+    return fetchBlobFile(
       '/reportes/voluntarios/pdf',
       `reporte_voluntarios_${suffix}_${today}.pdf`,
-      params
+      queryString
     );
+  },
+
+  descargarActaFinalizacionPdf(
+    periodoId: number,
+    voluntarioNombre?: string,
+    adminNombre?: string
+  ): Promise<DescargarReporteResult> {
+    const slug = voluntarioNombre ? sanitizeFilenameSlug(voluntarioNombre) : '';
+    const fallbackName = slug ? `acta_finalizacion_${slug}.pdf` : 'acta_finalizacion.pdf';
+
+    const searchParams = new URLSearchParams();
+    if (adminNombre && adminNombre.trim().length > 0) {
+      searchParams.set('adminNombre', adminNombre.trim());
+    }
+    const qs = searchParams.toString();
+    const queryString = qs ? `?${qs}` : '';
+
+    return fetchBlobFile(`/reportes/actas/${periodoId}`, fallbackName, queryString);
   },
 };

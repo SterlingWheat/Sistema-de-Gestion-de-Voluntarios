@@ -14,4 +14,9 @@ reportesRouter.get('/voluntarios/pdf', (req, res, next) =>
   reportesController.exportVoluntariosPdf(req, res, next)
 );
 
+// Generación y descarga de acta individual de finalización por periodo (?adminNombre=... opcional)
+reportesRouter.get('/actas/:periodoId', (req, res, next) =>
+  reportesController.exportActaFinalizacionPdf(req, res, next)
+);
+
 export { reportesRouter };

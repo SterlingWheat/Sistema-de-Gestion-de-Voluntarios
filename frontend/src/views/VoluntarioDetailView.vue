@@ -13,6 +13,7 @@ import ObservacionModal, {
   type ObservacionModalSubmitPayload,
 } from '../components/ObservacionModal.vue';
 import VoluntarioDocumentacionCard from '../components/VoluntarioDocumentacionCard.vue';
+import { useAuthStore } from '../stores/auth.store';
 import { useHorarioStore } from '../stores/horario.store';
 import { useObservacionStore } from '../stores/observacion.store';
 import { useVoluntarioStore } from '../stores/voluntario.store';
@@ -20,11 +21,13 @@ import type { HorarioDia, PeriodoHistorialHorario } from '../types/horario';
 import type { ObservacionRegistro } from '../types/observacion';
 import type {
   EstadoPeriodo,
+  PeriodoVoluntariado,
   UpdateVoluntarioDocumentacionPayload,
   VoluntarioDetalle,
 } from '../types/voluntario';
 
 const route = useRoute();
+const authStore = useAuthStore();
 const voluntarioStore = useVoluntarioStore();
 const horarioStore = useHorarioStore();
 const observacionStore = useObservacionStore();
@@ -94,6 +97,7 @@ async function loadDetail(): Promise<void> {
 
   loadingDetail.value = true;
   loadError.value = null;
+  voluntarioStore.clearActaFeedback();
 
   const [detail, horarioData] = await Promise.all([
     voluntarioStore.fetchVoluntarioById(voluntarioId.value),
@@ -274,6 +278,16 @@ async function handleObservacionModalSubmit(
 
 function handleObservacionDeleted(): void {
   observacionSuccessMessage.value = null;
+}
+
+async function handleDescargarActaPeriodo(periodo: PeriodoVoluntariado): Promise<void> {
+  if (!voluntario.value || periodo.estado !== 'Finalizado') return;
+  const adminNombre = authStore.admin?.nombreCompleto;
+  await voluntarioStore.descargarActaPeriodo(
+    periodo.id,
+    voluntario.value.nombreCompleto,
+    adminNombre
+  );
 }
 
 onMounted(() => {
@@ -563,7 +577,32 @@ onMounted(() => {
         />
 
         <section class="amandita-card detail-card" data-testid="detail-periodos-section">
-          <h2 class="detail-periodos__title">Historial de Periodos de Voluntariado</h2>
+          <div class="detail-periodos__header">
+            <div>
+              <h2 class="detail-periodos__title">Historial de Periodos de Voluntariado</h2>
+              <p class="detail-horario-subtitle">
+                Cada periodo finalizado permite generar y descargar su acta individual en formato PDF.
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-if="voluntarioStore.actaSuccessMessage"
+            class="amandita-alert-success detail-periodos__alert"
+            role="status"
+            data-testid="acta-success-alert"
+          >
+            {{ voluntarioStore.actaSuccessMessage }}
+          </div>
+
+          <div
+            v-if="voluntarioStore.actaErrorMessage"
+            class="amandita-alert-error detail-periodos__alert"
+            role="alert"
+            data-testid="acta-error-alert"
+          >
+            {{ voluntarioStore.actaErrorMessage }}
+          </div>
 
           <div v-if="voluntario.periodos.length === 0" class="detail-empty">
             No existen periodos registrados para este voluntario.
@@ -577,12 +616,14 @@ onMounted(() => {
                   <th>Fecha de Ingreso</th>
                   <th>Fecha de Conclusión</th>
                   <th>Estado</th>
+                  <th>Acta de Finalización</th>
                 </tr>
               </thead>
               <tbody>
                 <tr
                   v-for="(periodo, index) in voluntario.periodos"
                   :key="periodo.id"
+                  :data-testid="`detail-periodo-row-${periodo.id}`"
                 >
                   <td>{{ voluntario.periodos.length - index }}</td>
                   <td>{{ periodo.fechaIngreso }}</td>
@@ -590,6 +631,29 @@ onMounted(() => {
                   <td>
                     <span class="status-pill" :class="getEstadoBadgeClass(periodo.estado)">
                       {{ periodo.estado }}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      v-if="periodo.estado === 'Finalizado'"
+                      type="button"
+                      class="btn-acta-download"
+                      :disabled="voluntarioStore.downloadingActaPeriodoId !== null"
+                      :data-testid="`btn-descargar-acta-${periodo.id}`"
+                      @click="handleDescargarActaPeriodo(periodo)"
+                    >
+                      {{
+                        voluntarioStore.downloadingActaPeriodoId === periodo.id
+                          ? 'Generando PDF...'
+                          : 'Descargar Acta (PDF)'
+                      }}
+                    </button>
+                    <span
+                      v-else
+                      class="acta-unavailable-text"
+                      :data-testid="`acta-no-disponible-${periodo.id}`"
+                    >
+                      Disponible al finalizar
                     </span>
                   </td>
                 </tr>
@@ -852,10 +916,18 @@ onMounted(() => {
   color: var(--text-primary);
 }
 
+.detail-periodos__header {
+  margin-bottom: 1rem;
+}
+
 .detail-periodos__title {
   margin: 0 0 0.25rem;
   font-family: var(--font-display);
   font-size: 1.2rem;
+}
+
+.detail-periodos__alert {
+  margin-bottom: 1rem;
 }
 
 .detail-table-wrap {
@@ -873,11 +945,43 @@ onMounted(() => {
 .detail-table td {
   padding: 0.75rem 0.85rem;
   border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
 }
 
 .detail-table th {
   font-weight: 700;
   background-color: var(--bg-peach-tint);
+}
+
+.btn-acta-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.36rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-on-sage);
+  background-color: var(--color-sage-soft);
+  border: 1px solid var(--color-sage-deep);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.btn-acta-download:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-sage-soft) 80%, var(--color-sage-deep));
+}
+
+.btn-acta-download:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.acta-unavailable-text {
+  font-size: 0.82rem;
+  color: var(--text-muted);
 }
 
 .status-pill {

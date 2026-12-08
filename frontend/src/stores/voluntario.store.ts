@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { ApiClientError } from '../services/api';
+import { reportesService } from '../services/reportes.service';
 import { voluntarioService } from '../services/voluntario.service';
 import type {
   CreateVoluntarioPayload,
@@ -22,6 +23,10 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
   const errorMessage = ref<string | null>(null);
   const fieldErrors = ref<Record<string, string[]> | null>(null);
 
+  const downloadingActaPeriodoId = ref<number | null>(null);
+  const actaErrorMessage = ref<string | null>(null);
+  const actaSuccessMessage = ref<string | null>(null);
+
   const searchQuery = ref<string>('');
   const filterTipoVinculacion = ref<TipoVinculacion | ''>('');
   const filterEstado = ref<EstadoPeriodo | ''>('');
@@ -29,6 +34,11 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
   function clearFeedback(): void {
     errorMessage.value = null;
     fieldErrors.value = null;
+  }
+
+  function clearActaFeedback(): void {
+    actaErrorMessage.value = null;
+    actaSuccessMessage.value = null;
   }
 
   function resetFilters(): void {
@@ -213,16 +223,50 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     }
   }
 
+  async function descargarActaPeriodo(
+    periodoId: number,
+    voluntarioNombre?: string,
+    adminNombre?: string
+  ): Promise<boolean> {
+    if (downloadingActaPeriodoId.value !== null) return false;
+
+    downloadingActaPeriodoId.value = periodoId;
+    clearActaFeedback();
+
+    try {
+      const result = await reportesService.descargarActaFinalizacionPdf(
+        periodoId,
+        voluntarioNombre,
+        adminNombre
+      );
+      actaSuccessMessage.value = `Acta de finalización descargada (${result.filename}).`;
+      return true;
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        actaErrorMessage.value = error.message;
+      } else {
+        actaErrorMessage.value = 'No se pudo generar o descargar el acta de finalización.';
+      }
+      return false;
+    } finally {
+      downloadingActaPeriodoId.value = null;
+    }
+  }
+
   return {
     voluntarios,
     selectedVoluntario,
     loading,
     errorMessage,
     fieldErrors,
+    downloadingActaPeriodoId,
+    actaErrorMessage,
+    actaSuccessMessage,
     searchQuery,
     filterTipoVinculacion,
     filterEstado,
     clearFeedback,
+    clearActaFeedback,
     resetFilters,
     fetchVoluntarios,
     fetchVoluntarioById,
@@ -231,5 +275,6 @@ export const useVoluntarioStore = defineStore('voluntario', () => {
     updateDocumentacion,
     updateEstadoVoluntario,
     reactivarVoluntario,
+    descargarActaPeriodo,
   };
 });

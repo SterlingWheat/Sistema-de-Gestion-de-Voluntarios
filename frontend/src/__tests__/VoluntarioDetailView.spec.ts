@@ -3,7 +3,9 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { observacionService } from '../services/observacion.service';
+import { reportesService } from '../services/reportes.service';
 import { useAsistenciaStore } from '../stores/asistencia.store';
+import { useAuthStore } from '../stores/auth.store';
 import { useHorarioStore } from '../stores/horario.store';
 import { useVoluntarioStore } from '../stores/voluntario.store';
 import VoluntarioDetailView from '../views/VoluntarioDetailView.vue';
@@ -32,7 +34,7 @@ function createTestRouter() {
   });
 }
 
-describe('VoluntarioDetailView.vue — Perfil, Documentación, Ciclo de Estados y Observaciones', () => {
+describe('VoluntarioDetailView.vue — Perfil, Documentación, Ciclo de Estados, Observaciones y Actas', () => {
   const mockDetallePendiente = {
     id: 3,
     nombreCompleto: 'Camila Alejandra Quispe Flores',
@@ -546,5 +548,98 @@ describe('VoluntarioDetailView.vue — Perfil, Documentación, Ciclo de Estados 
     });
     expect(getHistorialSpy).toHaveBeenCalledTimes(3);
     expect(wrapper.text()).toContain('Llegó 15 minutos tarde a su jornada.');
+  });
+
+  it('muestra el botón de descargar acta solo en periodos Finalizados y descarga el PDF por periodo específico', async () => {
+    const router = createTestRouter();
+    await router.push('/voluntarios/3');
+    await router.isReady();
+
+    const authStore = useAuthStore();
+    authStore.admin = {
+      id: 2,
+      nombreCompleto: 'Ricardo Tomas Camacho Montalvo',
+      carnetIdentidad: '11419466',
+      celular: '67466464',
+      usuario: 'Ricardo',
+      cargo: 'Supervisor',
+      activo: true,
+    };
+
+    const voluntarioStore = useVoluntarioStore();
+    const horarioStore = useHorarioStore();
+    stubSecondaryStores();
+
+    const detalleConMultiplesPeriodos = {
+      ...mockDetallePendiente,
+      periodoId: 12,
+      fechaIngreso: '2026-09-01',
+      fechaConclusion: null,
+      estadoPeriodo: 'Activo' as const,
+      periodos: [
+        {
+          id: 12,
+          voluntarioId: 3,
+          fechaIngreso: '2026-09-01',
+          fechaConclusion: null,
+          estado: 'Activo' as const,
+        },
+        {
+          id: 11,
+          voluntarioId: 3,
+          fechaIngreso: '2026-05-01',
+          fechaConclusion: '2026-08-15',
+          estado: 'Finalizado' as const,
+        },
+        {
+          id: 10,
+          voluntarioId: 3,
+          fechaIngreso: '2026-01-10',
+          fechaConclusion: '2026-04-20',
+          estado: 'Finalizado' as const,
+        },
+      ],
+    };
+
+    vi.spyOn(voluntarioStore, 'fetchVoluntarioById').mockResolvedValueOnce(
+      detalleConMultiplesPeriodos
+    );
+    vi.spyOn(horarioStore, 'fetchHorarioVoluntario').mockResolvedValueOnce(mockHorarioVacio);
+
+    const actaSpy = vi
+      .spyOn(reportesService, 'descargarActaFinalizacionPdf')
+      .mockResolvedValueOnce({
+        filename: 'acta_finalizacion_camila_alejandra_quispe_flores.pdf',
+        size: 4096,
+      });
+
+    const wrapper = mount(VoluntarioDetailView, {
+      global: {
+        plugins: [router],
+      },
+    });
+
+    await flushPromises();
+
+    // Periodo 12 (Activo) no muestra botón de descargar acta
+    expect(wrapper.find('[data-testid="btn-descargar-acta-12"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="acta-no-disponible-12"]').exists()).toBe(true);
+
+    // Periodos 11 y 10 (Finalizado) muestran botones independientes
+    expect(wrapper.find('[data-testid="btn-descargar-acta-11"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="btn-descargar-acta-10"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="btn-descargar-acta-11"]').trigger('click');
+    await flushPromises();
+
+    expect(actaSpy).toHaveBeenCalledWith(
+      11,
+      'Camila Alejandra Quispe Flores',
+      'Ricardo Tomas Camacho Montalvo'
+    );
+    expect(wrapper.get('[data-testid="acta-success-alert"]').text()).toContain(
+      'acta_finalizacion_camila_alejandra_quispe_flores.pdf'
+    );
+    expect(wrapper.get('[data-testid="acta-success-alert"]').text()).not.toContain('periodo');
   });
 });
