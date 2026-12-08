@@ -7,11 +7,21 @@ import type { CreateVoluntarioPayload, TipoVinculacion } from '../types/voluntar
 const router = useRouter();
 const voluntarioStore = useVoluntarioStore();
 
-function getTodayIsoDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+const BOLIVIA_TIMEZONE = 'America/La_Paz';
+
+function getTodayIsoDate(date: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: BOLIVIA_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+
+  const parts = formatter.formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value ?? '1970';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '01';
+
   return `${year}-${month}-${day}`;
 }
 

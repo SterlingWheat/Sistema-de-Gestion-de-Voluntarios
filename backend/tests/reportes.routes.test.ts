@@ -40,6 +40,16 @@ function binaryParser(
   });
 }
 
+function getBinaryBody(body: unknown): Buffer {
+  if (Buffer.isBuffer(body)) {
+    return body;
+  }
+  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+    return Buffer.from(body as ArrayBuffer);
+  }
+  throw new Error('La respuesta binaria no contiene un Buffer válido');
+}
+
 describe('Rutas de Reportes (/api/reportes)', () => {
   const mockAdminAuth = {
     id: 1,
@@ -80,7 +90,7 @@ describe('Rutas de Reportes (/api/reportes)', () => {
     it('genera y descarga el archivo Excel filtrado por estado (200)', async () => {
       const fakeXlsx = Buffer.from('PK\x03\x04fake-xlsx-content');
 
-      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as never);
       const spy = vi
         .spyOn(reportesService, 'generarReporteVoluntariosExcel')
         .mockResolvedValueOnce(fakeXlsx);
@@ -92,6 +102,8 @@ describe('Rutas de Reportes (/api/reportes)', () => {
         .buffer(true)
         .parse(binaryParser);
 
+      const bodyBuffer = getBinaryBody(res.body);
+
       expect(res.status).toBe(200);
       expect(spy).toHaveBeenCalledWith({ estado: 'Activo' });
       expect(res.headers['content-type']).toContain(
@@ -101,12 +113,12 @@ describe('Rutas de Reportes (/api/reportes)', () => {
         'attachment; filename="reporte_voluntarios_activo_'
       );
       expect(res.headers['content-disposition']).toContain('.xlsx"');
-      expect(Buffer.isBuffer(res.body)).toBe(true);
-      expect((res.body as Buffer).length).toBe(fakeXlsx.length);
+      expect(Buffer.isBuffer(bodyBuffer)).toBe(true);
+      expect(bodyBuffer.length).toBe(fakeXlsx.length);
     });
 
     it('responde 400 si el estado enviado no es válido', async () => {
-      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as never);
 
       const res = await request(app)
         .get('/api/reportes/voluntarios/excel')
@@ -121,7 +133,7 @@ describe('Rutas de Reportes (/api/reportes)', () => {
     it('genera y descarga el archivo PDF general sin filtro de estado (200)', async () => {
       const fakePdf = Buffer.from('%PDF-1.4 fake pdf content');
 
-      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as never);
       const spy = vi
         .spyOn(reportesService, 'generarReporteVoluntariosPdf')
         .mockResolvedValueOnce(fakePdf);
@@ -132,6 +144,8 @@ describe('Rutas de Reportes (/api/reportes)', () => {
         .buffer(true)
         .parse(binaryParser);
 
+      const bodyBuffer = getBinaryBody(res.body);
+
       expect(res.status).toBe(200);
       expect(spy).toHaveBeenCalledWith({});
       expect(res.headers['content-type']).toContain('application/pdf');
@@ -139,14 +153,14 @@ describe('Rutas de Reportes (/api/reportes)', () => {
         'attachment; filename="reporte_voluntarios_general_'
       );
       expect(res.headers['content-disposition']).toContain('.pdf"');
-      expect(Buffer.isBuffer(res.body)).toBe(true);
-      expect((res.body as Buffer).toString('ascii')).toContain('%PDF-1.4');
+      expect(Buffer.isBuffer(bodyBuffer)).toBe(true);
+      expect(bodyBuffer.toString('ascii')).toContain('%PDF-1.4');
     });
 
     it('pasa filtro estado=Finalizado al servicio de PDF (200)', async () => {
       const fakePdf = Buffer.from('%PDF-1.4 fake pdf content');
 
-      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as never);
       const spy = vi
         .spyOn(reportesService, 'generarReporteVoluntariosPdf')
         .mockResolvedValueOnce(fakePdf);
@@ -158,8 +172,11 @@ describe('Rutas de Reportes (/api/reportes)', () => {
         .buffer(true)
         .parse(binaryParser);
 
+      const bodyBuffer = getBinaryBody(res.body);
+
       expect(res.status).toBe(200);
       expect(spy).toHaveBeenCalledWith({ estado: 'Finalizado' });
+      expect(bodyBuffer.length).toBe(fakePdf.length);
       expect(res.headers['content-disposition']).toContain('reporte_voluntarios_finalizado_');
     });
   });
@@ -168,7 +185,7 @@ describe('Rutas de Reportes (/api/reportes)', () => {
     it('genera y descarga el acta PDF de finalización para un periodo válido (200)', async () => {
       const fakePdf = Buffer.from('%PDF-1.4 fake acta pdf content');
 
-      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as never);
       const spy = vi
         .spyOn(reportesService, 'generarActaFinalizacionPdf')
         .mockResolvedValueOnce({
@@ -182,6 +199,8 @@ describe('Rutas de Reportes (/api/reportes)', () => {
         .buffer(true)
         .parse(binaryParser);
 
+      const bodyBuffer = getBinaryBody(res.body);
+
       expect(res.status).toBe(200);
       expect(spy).toHaveBeenCalledWith(3, 'Admin Casa Amandita');
       expect(res.headers['content-type']).toContain('application/pdf');
@@ -189,12 +208,12 @@ describe('Rutas de Reportes (/api/reportes)', () => {
         'attachment; filename="acta_finalizacion_luis_ruben_zelaya_rivera.pdf"'
       );
       expect(res.headers['content-disposition']).not.toContain('periodo');
-      expect(Buffer.isBuffer(res.body)).toBe(true);
-      expect((res.body as Buffer).toString('ascii')).toContain('%PDF-1.4');
+      expect(Buffer.isBuffer(bodyBuffer)).toBe(true);
+      expect(bodyBuffer.toString('ascii')).toContain('%PDF-1.4');
     });
 
     it('responde 400 si periodoId no es un entero positivo', async () => {
-      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as never);
 
       const res = await request(app)
         .get('/api/reportes/actas/abc')
@@ -205,7 +224,7 @@ describe('Rutas de Reportes (/api/reportes)', () => {
     });
 
     it('propaga 400 cuando el periodo no está Finalizado', async () => {
-      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [mockAdminAuth] } as never);
       vi.spyOn(reportesService, 'generarActaFinalizacionPdf').mockRejectedValueOnce(
         new HttpError(
           400,

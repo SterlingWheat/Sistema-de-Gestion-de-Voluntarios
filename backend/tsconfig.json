@@ -14,11 +14,11 @@
   },
   "include": [
     "src/**/*",
-    "prisma/**/*",
-    "tests/**/*"
+    "prisma/**/*"
   ],
   "exclude": [
     "node_modules",
-    "dist"
+    "dist",
+    "tests"
   ]
 }

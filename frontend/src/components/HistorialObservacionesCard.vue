@@ -29,8 +29,32 @@ const observacionAEliminar = ref<ObservacionRegistro | null>(null);
 const historial = computed(() => observacionStore.historialVoluntario);
 const observaciones = computed(() => observacionStore.observaciones);
 
+const BOLIVIA_TIMEZONE = 'America/La_Paz';
+
 function formatFechaHoraCreacion(raw: string): string {
   const trimmed = raw.trim();
+  const normalizedIso = trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T');
+  const parsedDate = new Date(normalizedIso);
+
+  if (!Number.isNaN(parsedDate.getTime())) {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: BOLIVIA_TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+
+    const parts = formatter.formatToParts(parsedDate);
+    const getPart = (type: Intl.DateTimeFormatPartTypes): string =>
+      parts.find((p) => p.type === type)?.value ?? '00';
+
+    return `${getPart('year')}-${getPart('month')}-${getPart('day')} ${getPart('hour')}:${getPart('minute')}:${getPart('second')}`;
+  }
+
   const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2}:\d{2})/);
   if (match) {
     return `${match[1]} ${match[2]}`;

@@ -462,7 +462,10 @@ export class ReportesService {
 
     sheet.autoFilter = {
       from: { row: headerRowIndex, column: 1 },
-      to: { row: Math.max(headerRowIndex, headerRowIndex + voluntarios.length), column: headers.length },
+      to: {
+        row: Math.max(headerRowIndex, headerRowIndex + voluntarios.length),
+        column: headers.length,
+      },
     };
 
     voluntarios.forEach((vol, idx) => {
@@ -497,7 +500,10 @@ export class ReportesService {
         };
         cell.alignment = {
           vertical: 'middle',
-          horizontal: colNumber === 1 || colNumber === 7 || colNumber === 8 || colNumber === 9 ? 'center' : 'left',
+          horizontal:
+            colNumber === 1 || colNumber === 7 || colNumber === 8 || colNumber === 9
+              ? 'center'
+              : 'left',
           wrapText: colNumber === 2 || colNumber === 5 || colNumber === 6 || colNumber === 10,
         };
       });
@@ -541,9 +547,14 @@ export class ReportesService {
             .font('Helvetica-Bold')
             .fontSize(14)
             .fillColor('#2B211A')
-            .text('CASA AMANDITA DEL ADULTO MAYOR — REPORTE GENERAL DE VOLUNTARIOS', startX, y, {
-              width: pageWidth,
-            });
+            .text(
+              'CASA AMANDITA DEL ADULTO MAYOR — REPORTE GENERAL DE VOLUNTARIOS',
+              startX,
+              y,
+              {
+                width: pageWidth,
+              }
+            );
           y += 20;
 
           const metaText = [

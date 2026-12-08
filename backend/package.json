@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
+    "build": "tsc && node -e \"const fs=require('fs'); const path=require('path'); const src=path.join('src','assets'); if(fs.existsSync(src)){ fs.cpSync(src, path.join('dist','src','assets'), { recursive: true }); fs.cpSync(src, path.join('dist','assets'), { recursive: true }); }\"",
+    "start": "node dist/src/server.js",
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest"

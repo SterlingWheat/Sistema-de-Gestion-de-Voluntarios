@@ -54,6 +54,12 @@ function extractDecompressedPdfText(pdfBuffer: Buffer): string {
   return parts.join('\n');
 }
 
+function toArrayBuffer(buf: Buffer): ArrayBuffer {
+  const copy = new Uint8Array(buf.byteLength);
+  copy.set(buf);
+  return copy.buffer;
+}
+
 describe('ReportesService', () => {
   let service: ReportesService;
 
@@ -108,7 +114,7 @@ describe('ReportesService', () => {
       expect(buffer.length).toBeGreaterThan(0);
 
       const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+      await workbook.xlsx.load(toArrayBuffer(buffer));
 
       const sheet = workbook.getWorksheet('Voluntarios');
       expect(sheet).toBeDefined();
@@ -173,7 +179,7 @@ describe('ReportesService', () => {
             estadoPeriodo: 'Finalizado',
           },
         ],
-      } as any);
+      } as never);
 
       try {
         const result = await service.generarActaFinalizacionPdf(2, 'Admin Casa Amandita');
@@ -196,7 +202,7 @@ describe('ReportesService', () => {
     });
 
     it('lanza HttpError 404 si el periodo no existe', async () => {
-      vi.mocked(query).mockResolvedValueOnce({ rows: [] } as any);
+      vi.mocked(query).mockResolvedValueOnce({ rows: [] } as never);
 
       await expect(service.generarActaFinalizacionPdf(999)).rejects.toMatchObject({
         statusCode: 404,
@@ -220,11 +226,12 @@ describe('ReportesService', () => {
             estadoPeriodo: 'Activo',
           },
         ],
-      } as any);
+      } as never);
 
       await expect(service.generarActaFinalizacionPdf(5)).rejects.toMatchObject({
         statusCode: 400,
-        message: 'Solo se pueden generar actas de finalización para periodos con estado Finalizado',
+        message:
+          'Solo se pueden generar actas de finalización para periodos con estado Finalizado',
       });
     });
   });
