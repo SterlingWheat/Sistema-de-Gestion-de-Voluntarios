@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
+import { asistenciaRouter } from './routes/asistencia.routes';
 import { authRouter } from './routes/auth.routes';
 import { horarioRouter } from './routes/horario.routes';
 import { voluntarioRouter } from './routes/voluntario.routes';
@@ -31,6 +32,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/voluntarios', voluntarioRouter);
 app.use('/api/horarios', horarioRouter);
+app.use('/api/asistencias', asistenciaRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

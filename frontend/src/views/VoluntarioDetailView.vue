@@ -5,6 +5,7 @@ import CambiarEstadoVoluntarioModal, {
   type CambiarEstadoModalSubmitPayload,
   type EstadoModalMode,
 } from '../components/CambiarEstadoVoluntarioModal.vue';
+import HistorialAsistenciaCard from '../components/HistorialAsistenciaCard.vue';
 import HorarioSemanalGrid from '../components/HorarioSemanalGrid.vue';
 import VoluntarioDocumentacionCard from '../components/VoluntarioDocumentacionCard.vue';
 import { useHorarioStore } from '../stores/horario.store';
@@ -442,6 +443,12 @@ onMounted(() => {
             </article>
           </div>
         </section>
+
+        <!-- Módulo 6: Historial de Asistencia del Voluntario -->
+        <HistorialAsistenciaCard
+          :voluntario-id="voluntario.id"
+          :voluntario-nombre="voluntario.nombreCompleto"
+        />
 
         <VoluntarioDocumentacionCard
           :copia-carnet-entregada="voluntario.entregoCertificadoNacimiento"

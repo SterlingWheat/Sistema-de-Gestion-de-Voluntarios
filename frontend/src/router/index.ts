@@ -117,6 +117,15 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/asistencias',
+    name: 'asistencias',
+    component: () => import('../views/AsistenciaDiariaView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Registro y Control de Asistencias - Casa Amandita',
+    },
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/login',
   },

@@ -39,33 +39,52 @@ onMounted(async () => {
 
       <section class="home-modules" aria-label="Módulos del sistema">
         <article class="home-module amandita-card">
-          <h2 class="home-module__title">Voluntarios y Pasantes</h2>
-          <p class="home-module__description">
-            Registra nuevos voluntarios o pasantes, consulta el listado general, filtra por estado
-            o vinculación, revisa fichas individuales y actualiza datos personales.
-          </p>
+          <div>
+            <h2 class="home-module__title">Voluntarios y Pasantes</h2>
+            <p class="home-module__description">
+              Registra nuevos voluntarios o pasantes, consulta el listado general, filtra por estado
+              o vinculación, revisa fichas individuales y actualiza datos personales.
+            </p>
+          </div>
           <RouterLink to="/voluntarios" class="btn-amandita-primary">
             Abrir Voluntarios
           </RouterLink>
         </article>
 
         <article class="home-module amandita-card">
-          <h2 class="home-module__title">Gestión de Horarios</h2>
-          <p class="home-module__description">
-            Consulta la cuadrícula semanal de lunes a sábado, asigna o modifica jornadas
-            individuales y conserva el historial de cambios.
-          </p>
+          <div>
+            <h2 class="home-module__title">Gestión de Horarios</h2>
+            <p class="home-module__description">
+              Consulta la cuadrícula semanal de lunes a sábado, asigna o modifica jornadas
+              individuales y conserva el historial de cambios.
+            </p>
+          </div>
           <RouterLink to="/horarios" class="btn-amandita-primary">
             Abrir Horarios
           </RouterLink>
         </article>
 
         <article class="home-module amandita-card">
-          <h2 class="home-module__title">Administradores</h2>
-          <p class="home-module__description">
-            Administra las cuentas de acceso del sistema, crea nuevos administradores, edita sus
-            datos y controla su estado activo o inactivo.
-          </p>
+          <div>
+            <h2 class="home-module__title">Control de Asistencias</h2>
+            <p class="home-module__description">
+              Registra y modifica asistencias diarias (Presente o Ausente) según el horario
+              asignado y consulta el historial por fecha o voluntario.
+            </p>
+          </div>
+          <RouterLink to="/asistencias" class="btn-amandita-primary">
+            Abrir Asistencias
+          </RouterLink>
+        </article>
+
+        <article class="home-module amandita-card">
+          <div>
+            <h2 class="home-module__title">Administradores</h2>
+            <p class="home-module__description">
+              Administra las cuentas de acceso del sistema, crea nuevos administradores, edita sus
+              datos y controla su estado activo o inactivo.
+            </p>
+          </div>
           <RouterLink to="/dashboard" class="btn-amandita-secondary">
             Abrir Administradores
           </RouterLink>
@@ -148,7 +167,7 @@ onMounted(async () => {
 
 .home-modules {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.5rem;
 }
 
