@@ -314,7 +314,7 @@ async function handleSubmit(): Promise<void> {
                   type="checkbox"
                   :disabled="voluntarioStore.loading"
                 />
-                <span>Entregó certificado de nacimiento</span>
+                <span>Entregó copia de carnet de identidad</span>
               </label>
 
               <label class="create-form__checkbox-label">
